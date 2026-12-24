@@ -1,0 +1,13 @@
+# Unreal assets are binary: never diff or merge them as text
+*.uasset binary
+*.umap binary
+*.fbx binary
+*.wav binary
+*.ogg binary
+*.png binary
+*.jpg binary
+*.ttf binary
+
+# DefaultEngine.ini holds a machine-generated SecurityToken (Android file server).
+# The "nosecret" filter blanks its value in what git stores; your working copy keeps it.
+Config/DefaultEngine.ini filter=nosecret

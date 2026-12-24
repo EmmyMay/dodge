@@ -1,0 +1,119 @@
+{
+ "segments": [
+  {
+   "take": "/private/tmp/claude-501/s/353066570780/scratchpad/clips/takeL1",
+   "in": 3950,
+   "out": 4060,
+   "fade": 0,
+   "audio": "mix_sfx.wav"
+  },
+  {
+   "take": "/private/tmp/claude-501/s/353066570780/scratchpad/clips/takeL1",
+   "in": 497,
+   "out": 575,
+   "fade": 0,
+   "audio": "mix_sfx.wav"
+  },
+  {
+   "take": "/private/tmp/claude-501/s/353066570780/scratchpad/clips/takeL1",
+   "in": 712,
+   "out": 768,
+   "fade": 0,
+   "audio": "mix_sfx.wav"
+  },
+  {
+   "take": "/private/tmp/claude-501/s/353066570780/scratchpad/clips/takeL1",
+   "in": 1060,
+   "out": 1175,
+   "fade": 0,
+   "audio": "mix_sfx.wav"
+  },
+  {
+   "take": "/private/tmp/claude-501/s/353066570780/scratchpad/clips/takeL1",
+   "in": 2560,
+   "out": 2660,
+   "fade": 0,
+   "audio": "mix_sfx.wav"
+  },
+  {
+   "take": "/private/tmp/claude-501/s/353066570780/scratchpad/clips/takeL1",
+   "in": 2905,
+   "out": 2990,
+   "fade": 0,
+   "audio": "mix_sfx.wav"
+  },
+  {
+   "take": "/private/tmp/claude-501/s/353066570780/scratchpad/clips/takeL1",
+   "in": 2380,
+   "out": 2440,
+   "fade": 0,
+   "audio": "mix_sfx.wav"
+  },
+  {
+   "take": "/private/tmp/claude-501/s/353066570780/scratchpad/clips/takeL1",
+   "in": 3690,
+   "out": 3870,
+   "fade": 0,
+   "audio": "mix_sfx.wav"
+  },
+  {
+   "take": "/private/tmp/claude-501/s/353066570780/scratchpad/clips/takeL1",
+   "in": 4120,
+   "out": 4240,
+   "fade": 8,
+   "audio": "mix_sfx.wav"
+  },
+  {
+   "take": "/private/tmp/claude-501/s/353066570780/scratchpad/clips/takeL2",
+   "in": 325,
+   "out": 420,
+   "fade": 0,
+   "audio": "mix_sfx.wav"
+  },
+  {
+   "take": "/private/tmp/claude-501/s/353066570780/scratchpad/clips/takeL2",
+   "in": 560,
+   "out": 700,
+   "fade": 0,
+   "audio": "mix_sfx.wav"
+  },
+  {
+   "take": "/private/tmp/claude-501/s/353066570780/scratchpad/clips/takeL2",
+   "in": 1000,
+   "out": 1140,
+   "fade": 0,
+   "audio": "mix_sfx.wav"
+  },
+  {
+   "take": "/private/tmp/claude-501/s/353066570780/scratchpad/clips/takeL2",
+   "in": 1570,
+   "out": 1650,
+   "fade": 10,
+   "audio": "mix_sfx.wav"
+  },
+  {
+   "take": "/private/tmp/claude-501/s/353066570780/scratchpad/clips/takeL2",
+   "in": 5940,
+   "out": 6440,
+   "fade": 15
+  },
+  {
+   "take": "/private/tmp/claude-501/s/353066570780/scratchpad/clips/cardL1",
+   "in": 240,
+   "out": 390,
+   "fade": 0
+  }
+ ],
+ "fade_out": 30,
+ "underlay": [
+  {
+   "file": "/private/tmp/claude-501/s/353066570780/scratchpad/clips/cleanL1/mix_music.wav",
+   "start": 57.0,
+   "at": 0.0,
+   "dur": 22.516666666666666,
+   "fade_in": 0.02,
+   "fade_out": 0.35,
+   "gain": 0.0
+  }
+ ]
+}

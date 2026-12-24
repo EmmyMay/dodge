@@ -1,0 +1,25 @@
+# Unreal generated folders
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+.vs/
+*.xcworkspace/
+*.xcodeproj/
+*.code-workspace
+.DS_Store
+
+# Raw Mixamo downloads (the imported assets live in Content/Dodge)
+MixamoDownloads/
+FabDownloads/
+SoundDownloads/
+
+# Rendered videos are large and can be re-made from Tools/clips (copies live in ~/Downloads)
+Marketing/**/*.mp4
+Marketing/*.mp4
+*.mov
+
+# Editor / OS noise
+*.log
+*.tmp
+__pycache__/

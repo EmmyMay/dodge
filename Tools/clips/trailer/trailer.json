@@ -1,0 +1,841 @@
+{
+ "root": "/private/tmp/claude-501/s/353066570780/scratchpad/trailer",
+ "length": 40.0,
+ "shots": [
+  {
+   "at": 0.0,
+   "take": "tB",
+   "in": 1170,
+   "sfx_db": -2,
+   "cx45": 0.6
+  },
+  {
+   "at": 1.5,
+   "take": "tA2",
+   "in": 6428,
+   "sfx_db": -3
+  },
+  {
+   "at": 3.0,
+   "take": "tF",
+   "in": 486,
+   "sfx_db": -30
+  },
+  {
+   "at": 5.4,
+   "take": "tB",
+   "in": 1270,
+   "whip_in": true
+  },
+  {
+   "at": 6.6,
+   "take": "tA2",
+   "in": 4256,
+   "zoom": 1.22,
+   "cx": 0.5,
+   "cy": 0.35
+  },
+  {
+   "at": 7.8,
+   "take": "tA2",
+   "in": 2100,
+   "zoom": 1.22,
+   "cx": 0.5,
+   "cy": 0.35
+  },
+  {
+   "at": 9.0,
+   "take": "tA2",
+   "in": 3910,
+   "zoom": 1.22,
+   "cx": 0.5,
+   "cy": 0.35
+  },
+  {
+   "at": 10.2,
+   "take": "tA2",
+   "in": 985,
+   "zoom": 1.22,
+   "cx": 0.5,
+   "cy": 0.35
+  },
+  {
+   "at": 11.4,
+   "take": "tA2",
+   "in": 6945,
+   "whip_out": true
+  },
+  {
+   "at": 12.6,
+   "take": "tA2",
+   "in": 5753
+  },
+  {
+   "at": 13.8,
+   "take": "tA2",
+   "in": 1777
+  },
+  {
+   "at": 15.0,
+   "take": "tA2",
+   "in": 4141
+  },
+  {
+   "at": 16.2,
+   "take": "tA2",
+   "in": 6252,
+   "whip_out": true
+  },
+  {
+   "at": 17.4,
+   "take": "tB",
+   "in": 790,
+   "whip_in": true
+  },
+  {
+   "at": 18.6,
+   "take": "tB",
+   "in": 1818
+  },
+  {
+   "at": 19.8,
+   "take": "tA2",
+   "in": 556
+  },
+  {
+   "at": 21.0,
+   "take": "tA2",
+   "in": 2420
+  },
+  {
+   "at": 22.2,
+   "take": "tA2",
+   "in": 5040
+  },
+  {
+   "at": 23.4,
+   "take": "tA2",
+   "in": 1470
+  },
+  {
+   "at": 24.6,
+   "take": "tA2",
+   "in": 3400
+  },
+  {
+   "at": 25.8,
+   "take": "tC",
+   "in": 330
+  },
+  {
+   "at": 27.0,
+   "take": "tF",
+   "in": 40,
+   "sfx_db": -30
+  },
+  {
+   "at": 28.2,
+   "take": "tB",
+   "in": 134
+  },
+  {
+   "at": 29.4,
+   "take": "tG",
+   "in": 220,
+   "sfx_db": -30
+  },
+  {
+   "at": 30.6,
+   "take": "tC",
+   "in": 4133
+  },
+  {
+   "at": 31.8,
+   "take": "tA2",
+   "in": 6740
+  },
+  {
+   "at": 34.2,
+   "take": "tA2",
+   "in": 7099,
+   "fade": 18
+  },
+  {
+   "at": 36.6,
+   "take": "tG",
+   "in": 486,
+   "sfx_db": -30
+  }
+ ],
+ "captions16": [
+  {
+   "kind": "slam",
+   "t0": 0.0,
+   "t1": 1.5,
+   "text": "NINJAS THROW.",
+   "size": 165,
+   "x": 0.055,
+   "y": 0.8,
+   "align": "left",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 1
+  },
+  {
+   "kind": "slam",
+   "t0": 1.5,
+   "t1": 3.0,
+   "text": "YOU DON'T GET HIT.",
+   "size": 165,
+   "x": 0.055,
+   "y": 0.8,
+   "align": "left",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 4
+  },
+  {
+   "kind": "flash",
+   "t0": 3.0,
+   "t1": 3.2,
+   "peak": 0.9,
+   "color": "FFFFFF"
+  },
+  {
+   "kind": "slide",
+   "t0": 3.25,
+   "t1": 5.3,
+   "text": "AN ACROBATIC DODGING GAME",
+   "size": 56,
+   "x": 0.5,
+   "y": 0.74,
+   "align": "center",
+   "stroke": false,
+   "band": 0.0,
+   "exit": 8
+  },
+  {
+   "kind": "slide",
+   "t0": 5.4,
+   "t1": 9.0,
+   "text": "MOTION-CAPTURED ACROBATICS",
+   "size": 110,
+   "x": 0.055,
+   "y": 0.8,
+   "align": "left",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 6,
+   "label": "FLIPS  \u00b7  TWISTS  \u00b7  KICKS"
+  },
+  {
+   "kind": "flash",
+   "t0": 12.6,
+   "t1": 12.733333333333333,
+   "peak": 0.6,
+   "color": "FFFFFF"
+  },
+  {
+   "kind": "slam",
+   "t0": 12.6,
+   "t1": 16.8,
+   "text": "BULLET TIME",
+   "size": 150,
+   "x": 0.055,
+   "y": 0.8,
+   "align": "left",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 8,
+   "sub": "ON EVERY CLOSE CALL"
+  },
+  {
+   "kind": "slam",
+   "t0": 17.4,
+   "t1": 19.7,
+   "text": "OR DON'T MOVE AT ALL.",
+   "size": 140,
+   "x": 0.055,
+   "y": 0.8,
+   "align": "left",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 6
+  },
+  {
+   "kind": "slam",
+   "t0": 19.8,
+   "t1": 20.98,
+   "text": "SHADOW CLONE",
+   "size": 128,
+   "x": 0.055,
+   "y": 0.8,
+   "align": "left",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 3,
+   "label": "POWER-UPS"
+  },
+  {
+   "kind": "slam",
+   "t0": 21.0,
+   "t1": 22.18,
+   "text": "KICK BACK",
+   "size": 128,
+   "x": 0.055,
+   "y": 0.8,
+   "align": "left",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 3,
+   "label": "POWER-UPS"
+  },
+  {
+   "kind": "slam",
+   "t0": 22.2,
+   "t1": 23.38,
+   "text": "THUNDER CLAP",
+   "size": 128,
+   "x": 0.055,
+   "y": 0.8,
+   "align": "left",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 3,
+   "label": "POWER-UPS"
+  },
+  {
+   "kind": "slam",
+   "t0": 23.4,
+   "t1": 24.580000000000002,
+   "text": "SUPER SPEED",
+   "size": 128,
+   "x": 0.055,
+   "y": 0.8,
+   "align": "left",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 3,
+   "label": "POWER-UPS"
+  },
+  {
+   "kind": "slam",
+   "t0": 24.6,
+   "t1": 25.78,
+   "text": "CLOUD STEP",
+   "size": 128,
+   "x": 0.055,
+   "y": 0.8,
+   "align": "left",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 3,
+   "label": "POWER-UPS"
+  },
+  {
+   "kind": "slam",
+   "t0": 25.8,
+   "t1": 26.98,
+   "text": "ICE SKATES",
+   "size": 128,
+   "x": 0.055,
+   "y": 0.8,
+   "align": "left",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 3,
+   "label": "POWER-UPS"
+  },
+  {
+   "kind": "flash",
+   "t0": 27.0,
+   "t1": 27.166666666666668,
+   "peak": 0.7,
+   "color": "FFFFFF"
+  },
+  {
+   "kind": "slam",
+   "t0": 27.0,
+   "t1": 29.35,
+   "text": "TWO WORLDS",
+   "size": 140,
+   "x": 0.055,
+   "y": 0.8,
+   "align": "left",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 4,
+   "label": "LEVEL 1  \u00b7  THE COURTYARD"
+  },
+  {
+   "kind": "slam",
+   "t0": 29.4,
+   "t1": 31.75,
+   "text": "TWO WORLDS",
+   "size": 140,
+   "x": 0.055,
+   "y": 0.8,
+   "align": "left",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 4,
+   "label": "LEVEL 2  \u00b7  THE FROZEN PASS"
+  },
+  {
+   "kind": "slam",
+   "t0": 31.8,
+   "t1": 34.1,
+   "text": "SURVIVE THE FINAL WAVE.",
+   "size": 140,
+   "x": 0.055,
+   "y": 0.8,
+   "align": "left",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 4
+  },
+  {
+   "kind": "flash",
+   "t0": 36.6,
+   "t1": 36.833333333333336,
+   "peak": 0.9,
+   "color": "FFFFFF"
+  },
+  {
+   "kind": "slide",
+   "t0": 37.1,
+   "t1": 40.0,
+   "text": "SOLO DEV  \u00b7  UNREAL ENGINE 5  \u00b7  WORK IN PROGRESS",
+   "size": 52,
+   "x": 0.5,
+   "y": 0.8,
+   "align": "center",
+   "stroke": false,
+   "font": "Roboto-BoldCondensed.ttf",
+   "exit": 1
+  },
+  {
+   "kind": "slam",
+   "t0": 37.6,
+   "t1": 40.0,
+   "text": "FOLLOW FOR UPDATES",
+   "size": 78.0,
+   "x": 0.5,
+   "y": 0.885,
+   "align": "center",
+   "stroke": true,
+   "exit": 1
+  },
+  {
+   "kind": "slide",
+   "t0": 37.1,
+   "t1": 40.0,
+   "text": "Cherry tree by Flynn's Garage (CC BY 4.0)  \u00b7  Quixel Megascans via Fab  \u00b7  Sounds: Sonniss GDC 2026 bundle, Kenney (CC0)",
+   "size": 19,
+   "x": 0.5,
+   "y": 0.965,
+   "align": "center",
+   "stroke": false,
+   "font": "Roboto-Medium.ttf",
+   "exit": 1
+  }
+ ],
+ "captions45": [
+  {
+   "kind": "slam",
+   "t0": 0.0,
+   "t1": 1.5,
+   "text": "NINJAS THROW.",
+   "size": 96,
+   "x": 0.5,
+   "y": 0.14,
+   "align": "center",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 1
+  },
+  {
+   "kind": "slam",
+   "t0": 1.5,
+   "t1": 3.0,
+   "text": "YOU DON'T GET HIT.",
+   "size": 96,
+   "x": 0.5,
+   "y": 0.14,
+   "align": "center",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 4
+  },
+  {
+   "kind": "flash",
+   "t0": 3.0,
+   "t1": 3.2,
+   "peak": 0.9,
+   "color": "FFFFFF"
+  },
+  {
+   "kind": "slide",
+   "t0": 3.25,
+   "t1": 5.3,
+   "text": "AN ACROBATIC DODGING GAME",
+   "size": 34.72,
+   "x": 0.5,
+   "y": 0.87,
+   "align": "center",
+   "stroke": false,
+   "band": 0.0,
+   "exit": 8
+  },
+  {
+   "kind": "slide",
+   "t0": 5.4,
+   "t1": 9.0,
+   "text": "MOTION-CAPTURED ACROBATICS",
+   "size": 68.2,
+   "x": 0.5,
+   "y": 0.14,
+   "align": "center",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 6,
+   "label": "FLIPS  \u00b7  TWISTS  \u00b7  KICKS"
+  },
+  {
+   "kind": "flash",
+   "t0": 12.6,
+   "t1": 12.733333333333333,
+   "peak": 0.6,
+   "color": "FFFFFF"
+  },
+  {
+   "kind": "slam",
+   "t0": 12.6,
+   "t1": 16.8,
+   "text": "BULLET TIME",
+   "size": 93.0,
+   "x": 0.5,
+   "y": 0.115,
+   "align": "center",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 8,
+   "sub": "ON EVERY CLOSE CALL"
+  },
+  {
+   "kind": "slam",
+   "t0": 17.4,
+   "t1": 19.7,
+   "text": "OR DON'T MOVE AT ALL.",
+   "size": 86.8,
+   "x": 0.5,
+   "y": 0.14,
+   "align": "center",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 6
+  },
+  {
+   "kind": "slam",
+   "t0": 19.8,
+   "t1": 20.98,
+   "text": "SHADOW CLONE",
+   "size": 79.36,
+   "x": 0.5,
+   "y": 0.14,
+   "align": "center",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 3,
+   "label": "POWER-UPS"
+  },
+  {
+   "kind": "slam",
+   "t0": 21.0,
+   "t1": 22.18,
+   "text": "KICK BACK",
+   "size": 79.36,
+   "x": 0.5,
+   "y": 0.14,
+   "align": "center",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 3,
+   "label": "POWER-UPS"
+  },
+  {
+   "kind": "slam",
+   "t0": 22.2,
+   "t1": 23.38,
+   "text": "THUNDER CLAP",
+   "size": 79.36,
+   "x": 0.5,
+   "y": 0.14,
+   "align": "center",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 3,
+   "label": "POWER-UPS"
+  },
+  {
+   "kind": "slam",
+   "t0": 23.4,
+   "t1": 24.580000000000002,
+   "text": "SUPER SPEED",
+   "size": 79.36,
+   "x": 0.5,
+   "y": 0.14,
+   "align": "center",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 3,
+   "label": "POWER-UPS"
+  },
+  {
+   "kind": "slam",
+   "t0": 24.6,
+   "t1": 25.78,
+   "text": "CLOUD STEP",
+   "size": 79.36,
+   "x": 0.5,
+   "y": 0.14,
+   "align": "center",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 3,
+   "label": "POWER-UPS"
+  },
+  {
+   "kind": "slam",
+   "t0": 25.8,
+   "t1": 26.98,
+   "text": "ICE SKATES",
+   "size": 79.36,
+   "x": 0.5,
+   "y": 0.14,
+   "align": "center",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 3,
+   "label": "POWER-UPS"
+  },
+  {
+   "kind": "flash",
+   "t0": 27.0,
+   "t1": 27.166666666666668,
+   "peak": 0.7,
+   "color": "FFFFFF"
+  },
+  {
+   "kind": "slam",
+   "t0": 27.0,
+   "t1": 29.35,
+   "text": "TWO WORLDS",
+   "size": 86.8,
+   "x": 0.5,
+   "y": 0.14,
+   "align": "center",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 4,
+   "label": "LEVEL 1  \u00b7  THE COURTYARD"
+  },
+  {
+   "kind": "slam",
+   "t0": 29.4,
+   "t1": 31.75,
+   "text": "TWO WORLDS",
+   "size": 86.8,
+   "x": 0.5,
+   "y": 0.14,
+   "align": "center",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 4,
+   "label": "LEVEL 2  \u00b7  THE FROZEN PASS"
+  },
+  {
+   "kind": "slam",
+   "t0": 31.8,
+   "t1": 34.1,
+   "text": "SURVIVE THE FINAL WAVE.",
+   "size": 86.8,
+   "x": 0.5,
+   "y": 0.14,
+   "align": "center",
+   "stroke": true,
+   "band": 0.0,
+   "exit": 4
+  },
+  {
+   "kind": "flash",
+   "t0": 36.6,
+   "t1": 36.833333333333336,
+   "peak": 0.9,
+   "color": "FFFFFF"
+  },
+  {
+   "kind": "slide",
+   "t0": 5.4,
+   "t1": 36.5,
+   "text": "DODGE",
+   "size": 46,
+   "x": 0.5,
+   "y": 0.885,
+   "align": "center",
+   "stroke": true,
+   "tracking": 10,
+   "font": "Roboto-BoldCondensedItalic.ttf",
+   "exit": 8
+  },
+  {
+   "kind": "slide",
+   "t0": 5.6,
+   "t1": 36.5,
+   "text": "SOLO DEV  \u00b7  UNREAL ENGINE 5  \u00b7  WORK IN PROGRESS",
+   "size": 24,
+   "x": 0.5,
+   "y": 0.94,
+   "align": "center",
+   "stroke": false,
+   "font": "Roboto-BoldCondensed.ttf",
+   "exit": 8
+  },
+  {
+   "kind": "slide",
+   "t0": 37.1,
+   "t1": 40.0,
+   "text": "SOLO DEV  \u00b7  UNREAL ENGINE 5  \u00b7  WORK IN PROGRESS",
+   "size": 40,
+   "x": 0.5,
+   "y": 0.835,
+   "align": "center",
+   "stroke": false,
+   "font": "Roboto-BoldCondensed.ttf",
+   "exit": 1
+  },
+  {
+   "kind": "slam",
+   "t0": 37.6,
+   "t1": 40.0,
+   "text": "FOLLOW FOR UPDATES",
+   "size": 60.0,
+   "x": 0.5,
+   "y": 0.905,
+   "align": "center",
+   "stroke": true,
+   "exit": 1
+  },
+  {
+   "kind": "slide",
+   "t0": 37.1,
+   "t1": 40.0,
+   "text": "Cherry tree by Flynn's Garage (CC BY 4.0)  \u00b7  Quixel Megascans via Fab  \u00b7  Sounds: Sonniss GDC 2026 bundle, Kenney (CC0)",
+   "size": 15,
+   "x": 0.5,
+   "y": 0.975,
+   "align": "center",
+   "stroke": false,
+   "font": "Roboto-Medium.ttf",
+   "exit": 1
+  }
+ ],
+ "hits": [
+  {
+   "file": "@DODGE_ROOT@/SoundDownloads/sonniss/part2/Federico Soler - Effective Trailer Booms Vol. 2/EffectiveTrailer_Booms_Vol2_075.wav",
+   "at": 0.0,
+   "onset": 0.27,
+   "dur": 3.0,
+   "gain": -2
+  },
+  {
+   "file": "@DODGE_ROOT@/SoundDownloads/sonniss/part3/Jake Fielding - Cinematic Horn Braams/DSGNBram____Cinematic Horn Braam, Epic, Cinematic, Dark, Instrument, Huge-67.wav",
+   "at": 0.0,
+   "onset": 4.6,
+   "dur": 1.6,
+   "gain": -4,
+   "fade_out": 0.25
+  },
+  {
+   "file": "@DODGE_ROOT@/SoundDownloads/sonniss/part2/Cinematic Sound Design - Colossal Impacts/Impact Cut Sweep.wav",
+   "at": 1.5,
+   "onset": 1.06,
+   "dur": 1.7,
+   "gain": -3
+  },
+  {
+   "file": "@DODGE_ROOT@/SoundDownloads/sonniss/part2/Federico Soler - Effective Trailer Booms Vol. 2/EffectiveTrailer_Booms_Vol2_214.wav",
+   "at": 3.0,
+   "onset": 0.27,
+   "dur": 3.5,
+   "gain": -1
+  },
+  {
+   "file": "@DODGE_ROOT@/SoundDownloads/sonniss/part2/Cinematic Sound Design - Ultra Transitions & Impacts/Woosh Sweep Slide Infographics Basic.wav",
+   "at": 5.4,
+   "onset": 0.06,
+   "dur": 0.5,
+   "gain": -6
+  },
+  {
+   "file": "@DODGE_ROOT@/SoundDownloads/sonniss/part2/Cinematic Sound Design - Colossal Impacts/Woosh Debris.wav",
+   "at": 12.6,
+   "onset": 0.43,
+   "dur": 1.9,
+   "gain": -5
+  },
+  {
+   "file": "@DODGE_ROOT@/SoundDownloads/sonniss/part2/Cinematic Sound Design - Colossal Impacts/Transition Frantic Shaker Snap.wav",
+   "at": 17.4,
+   "onset": 0.47,
+   "dur": 1.0,
+   "gain": -6
+  },
+  {
+   "file": "@DODGE_ROOT@/SoundDownloads/sonniss/part2/Cinematic Sound Design - Colossal Impacts/Impact Cut Sweep.wav",
+   "at": 19.8,
+   "onset": 1.06,
+   "dur": 1.7,
+   "gain": -5
+  },
+  {
+   "file": "@DODGE_ROOT@/SoundDownloads/sonniss/part2/Cinematic Sound Design - Colossal Impacts/Woosh Debris.wav",
+   "at": 27.0,
+   "onset": 0.43,
+   "dur": 1.9,
+   "gain": -6
+  },
+  {
+   "file": "@DODGE_ROOT@/SoundDownloads/sonniss/part2/Cinematic Sound Design - Ultra Transitions & Impacts/Impact Hit Rapid Chord Reverb.wav",
+   "at": 31.8,
+   "onset": 0.86,
+   "dur": 2.3,
+   "gain": -6
+  },
+  {
+   "file": "@DODGE_ROOT@/SoundDownloads/sonniss/part2/Federico Soler - Effective Trailer Booms Vol. 2/EffectiveTrailer_Booms_Vol2_075.wav",
+   "at": 36.6,
+   "onset": 0.27,
+   "dur": 3.4,
+   "gain": -2,
+   "fade_out": 1.5
+  },
+  {
+   "file": "@DODGE_ROOT@/SoundDownloads/sonniss/part3/Jake Fielding - Cinematic Horn Braams/DSGNBram____Cinematic Horn Braam, Epic, Cinematic, Dark, Instrument, Huge-67.wav",
+   "at": 36.6,
+   "onset": 4.6,
+   "dur": 3.4,
+   "gain": -7,
+   "fade_out": 2.0
+  }
+ ],
+ "music": {
+  "downbeat": 3.0,
+  "hook_end": 1.5,
+  "end_hit": 36.6,
+  "gain": 0.0
+ },
+ "fade_out_frames": 40,
+ "out16": "/private/tmp/claude-501/s/353066570780/scratchpad/trailer/out/dodge_trailer.mp4",
+ "out45": "/private/tmp/claude-501/s/353066570780/scratchpad/trailer/out/dodge_trailer_4x5.mp4"
+}

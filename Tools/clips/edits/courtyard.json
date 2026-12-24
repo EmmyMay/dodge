@@ -1,0 +1,5 @@
+{"segments": [
+ {"take": "/private/tmp/claude-501/s/353066570780/scratchpad/clips/takeL1", "in": 3420, "out": 4240, "fade": 0},
+ {"take": "/private/tmp/claude-501/s/353066570780/scratchpad/clips/takeL1", "in": 4396, "out": 5030, "fade": 15},
+ {"take": "/private/tmp/claude-501/s/353066570780/scratchpad/clips/cardL1", "in": 240, "out": 390, "fade": 0}
+], "fade_out": 30}
