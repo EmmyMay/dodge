@@ -18,6 +18,10 @@ namespace
 			nullptr, nullptr,
 			TEXT("/Game/Dodge/Player/SK_Player.SK_Player"), TEXT("/Game/Dodge/Player/RTG_Manny_To_Player.RTG_Manny_To_Player"),
 			FLinearColor(1.f, 0.62f, 0.2f), 3, 1.f, TEXT("RETURN TO SENDER"),
+			TEXT("A boxer from far away who walked into the temple trials uninvited."),
+			TEXT("UNBROKEN FLOW"), TEXT("His chain fades slower; mixed-up moves build it faster."),
+			TEXT("NO TRICKS"), TEXT("Footwork and nerve. Nothing else to fall back on."),
+			TEXT("BURNING KICK"), TEXT("Four kicks that send the blade home on fire."),
 		},
 		{
 			TEXT("KAEDE"), TEXT("THE STILL BLADE"),
@@ -28,6 +32,10 @@ namespace
 			TEXT("IAIDO"), TEXT("HOLD  IAIDO  \u00B7  RELEASE TO CUT"),
 			TEXT("/Game/Dodge/Heroes/Kaede/SK_Kaede.SK_Kaede"), TEXT("/Game/Dodge/Heroes/Kaede/RTG_Manny_To_Kaede.RTG_Manny_To_Kaede"),
 			FLinearColor(0.92f, 0.16f, 0.2f), 3, 0.9f, TEXT("RETURN CUT"),
+			TEXT("Swore never to strike a person. She cuts only steel."),
+			TEXT("IAIDO DRAW"), TEXT("Hold still, release as blades arrive: cut them all."),
+			TEXT("ROOTED BLADE"), TEXT("Can't move while ready. No fuma, ice or blades behind."),
+			TEXT("RETURN CUT"), TEXT("The blade she cuts flies home to its thrower."),
 		},
 		{
 			TEXT("TSUKI"), TEXT("THE FOX OF THE PASS"),
@@ -38,6 +46,10 @@ namespace
 			TEXT("REWIND STEP"), TEXT("REWIND STEP"),
 			TEXT("/Game/Dodge/Heroes/Tsuki/SK_Tsuki.SK_Tsuki"), TEXT("/Game/Dodge/Heroes/Tsuki/RTG_Manny_To_Tsuki.RTG_Manny_To_Tsuki"),
 			FLinearColor(0.45f, 0.75f, 1.f), 2, 1.f, TEXT("FOXFIRE"),
+			TEXT("The fox spirit of the Frozen Pass shrine, come down to see the noise."),
+			TEXT("REWIND STEP"), TEXT("Snap back to where she stood a second ago."),
+			TEXT("TWO LIVES"), TEXT("One heart fewer, and the past can hold a blade."),
+			TEXT("FOXFIRE"), TEXT("The blade burns blue and hunts its thrower."),
 		},
 	};
 	static_assert(UE_ARRAY_COUNT(Heroes) == DodgeHero::Count, "One entry per EDodgeHero");

@@ -1,6 +1,7 @@
 #include "DodgeRetargetAnimInstance.h"
 
 #include "DodgeCharacter.h"
+#include "DodgeHeroStage.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Retargeter/IKRetargeter.h"
@@ -15,6 +16,11 @@ FAnimInstanceProxy* UDodgeRetargetAnimInstance::CreateAnimInstanceProxy()
 		if (const ADodgeCharacter* Dodger = Skin ? Cast<ADodgeCharacter>(Skin->GetOwner()) : nullptr)
 		{
 			Retargeter = Dodger->GetHeroRetargeter();
+		}
+		// The hero select stage's heroes: each with its own.
+		else if (const ADodgeHeroStage* Stage = Skin ? Cast<ADodgeHeroStage>(Skin->GetOwner()) : nullptr)
+		{
+			Retargeter = Stage->GetRetargeterFor(Skin);
 		}
 	}
 	if (!Retargeter)

@@ -237,13 +237,16 @@ void ADodgeHUD::DrawHUD()
 	if (MutablePlayer)
 	{
 		MutablePlayer->SetTitleCamera(GameMode->IsWaitingToStart() && Stack.Contains(EDodgeScreen::Title) && GetScreen() != EDodgeScreen::Settings);
-		// The hero page: the hero turns slowly on the spot, the camera closer (ADodgeCharacter::SetPreviewTurn).
-		MutablePlayer->SetPreviewTurn(GameMode->IsWaitingToStart() && GetScreen() == EDodgeScreen::HeroSelect);
+		// The hero page has a stage of its own now (ADodgeHeroStage); the character no longer turns behind it.
+		MutablePlayer->SetPreviewTurn(false);
 		if (bPaused)
 		{
 			MutablePlayer->TickCameraWhilePaused(UIDelta);
 		}
 	}
+
+	// The hero page's stage: up while the page is open before a round, down (the arena back) after.
+	UpdateHeroStage();
 
 	// The real blur behind the pause menu (not behind the settings: the camera preview must be seen).
 	const float BlurTarget = bPaused && IsMenuOpen() && GetScreen() != EDodgeScreen::Settings ? 1.f : 0.f;

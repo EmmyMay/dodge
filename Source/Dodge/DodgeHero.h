@@ -42,6 +42,14 @@ struct FDodgeHeroInfo
 	float RunScale;
 	/** The callout when her kicked-back weapon lands. */
 	const TCHAR* ReturnTitle;
+	/** The select screen's short forms: the story in one line, and each card's tag (2 to 4 words) and one line. */
+	const TCHAR* Tagline;
+	const TCHAR* StrengthTag;
+	const TCHAR* StrengthLine;
+	const TCHAR* WeaknessTag;
+	const TCHAR* WeaknessLine;
+	const TCHAR* KickBackTag;
+	const TCHAR* KickBackLine;
 };
 
 namespace DodgeHero

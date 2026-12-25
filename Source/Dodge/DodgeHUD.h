@@ -9,6 +9,7 @@ class ADodgeGameMode;
 class ADodgeCharacter;
 class ADodgePlayerController;
 class UPostProcessComponent;
+class ADodgeHeroStage;
 struct FDodgeScoreEvent;
 enum class EDodgePower : uint8;
 
@@ -241,6 +242,19 @@ private:
 	/** The session's hero when the page opened: back restores it. */
 	int32 HeroSelectOpenHero = 0;
 	double HeroChangeTime = -100.0;
+	/** The figure under the mouse on the stage (-1 none): its name plate lights; a click picks it. */
+	int32 HeroHoverIndex = -1;
+	/** Triangle / Tab: the long explanation of the hero's gift, weakness and Kick Back over the cards. */
+	bool bHeroDetails = false;
+	/** The mouse hits of the stage's figures are 0 to 2, START is HeroConfirmHit; the chevrons: */
+	static constexpr int32 HeroPrevHit = 10;
+	static constexpr int32 HeroNextHit = 11;
+	/** A click on the hero page (figures, chevrons, START). */
+	void HandleHeroClick(int32 HitIndex);
+	/** Raises the stage while the hero page is up before a round, and takes it down after. */
+	void UpdateHeroStage();
+	UPROPERTY(Transient)
+	TObjectPtr<ADodgeHeroStage> HeroStage;
 
 	/** The title's PLAY, after the hero is picked: the chosen level, straight into the round. */
 	void StartFromTitle();

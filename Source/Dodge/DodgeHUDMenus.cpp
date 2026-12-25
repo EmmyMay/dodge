@@ -2320,12 +2320,8 @@ bool ADodgeHUD::SetMouseIndex(int32 Index)
 	case EDodgeScreen::PracticePause: return Set(PracticePauseIndex, Index);
 	case EDodgeScreen::PracticePowers: return Set(PracticePowerIndex, Index);
 	case EDodgeScreen::HeroSelect:
-		if (Index >= 0 && Index < DodgeHero::Count && Index != HeroSelectIndex)
-		{
-			PreviewHero(Index);
-			return true;
-		}
-		return false;
+		// Hovering only lights a plate or a chevron: the figures move when the dais turns, so a click turns it.
+		return Set(HeroHoverIndex, Index);
 	default: return false;
 	}
 }
@@ -2389,6 +2385,11 @@ void ADodgeHUD::HandleMouseClick(const FVector2D& Pos)
 	const int32 HitIndex = Hit->Index;
 	const int32 Part = Hit->Part;
 	SetMouseIndex(HitIndex);
+	if (Screen == EDodgeScreen::HeroSelect)
+	{
+		HandleHeroClick(HitIndex);
+		return;
+	}
 	if (Screen == EDodgeScreen::Settings && Part != 0)
 	{
 		if (Part >= MouseSliderPart)

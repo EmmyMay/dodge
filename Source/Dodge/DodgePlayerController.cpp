@@ -1273,14 +1273,30 @@ void ADodgePlayerController::RunShowcase(ADodgeCharacter* Dodger, float RealDelt
 		{ 20.63f, 2 }, { 20.75f, 2 }, { 20.95f, 2 },
 		{ 22.0f, 7 },
 	};
+	// -DodgeHeroSelect: the staged select page alone: each hero in front after their signature, Kaede mid-draw, Tsuki's
+	// foxfire, the pad prompts, the mouse over a figure and a click on the chevron.
+	static const FStep SelectSteps[] = {
+		// A screenshot stalls the clock about two seconds: every step after one waits three.
+		{ 0.3f, 0 }, { 0.4f, 50 }, { 0.6f, 112 }, { 1.4f, 90 },                  // The title; PLAY opens the hero page
+		{ 4.0f, 2 },                                                              // James, after his kick
+		{ 7.0f, 88 }, { 8.35f, 2 }, { 12.0f, 2 },                                 // Kaede: mid-draw, then settled
+		{ 15.0f, 88 }, { 15.75f, 2 }, { 19.5f, 2 },                               // Tsuki: the foxfire, then settled
+		{ 22.5f, 113 }, { 23.0f, 2 },                                             // Pad prompts
+		{ 26.0f, 65 }, { 26.6f, 2 }, { 29.6f, 65 },                               // Details over the cards
+		{ 30.0f, 111 }, { 30.8f, 2 },                                             // The mouse over a figure; the chevron
+		{ 34.0f, 90 }, { 36.0f, 2 },                                              // PLAY: the stage goes, the arena is back
+		{ 40.0f, 7 },
+	};
+
+	static const bool bSelectShow = FParse::Param(FCommandLine::Get(), TEXT("DodgeHeroSelect"));
 	static const bool bHeroShow = FParse::Param(FCommandLine::Get(), TEXT("DodgeHeroes"));
 	static const bool bPracticeShow = FParse::Param(FCommandLine::Get(), TEXT("DodgePracticeShowcase"));
 	static const bool bSettingsShow = FParse::Param(FCommandLine::Get(), TEXT("DodgeSettingsShowcase"));
 	static const bool bVictory = FParse::Param(FCommandLine::Get(), TEXT("DodgeVictory"));
 	static const bool bCombos = FParse::Param(FCommandLine::Get(), TEXT("DodgeCombos"));
 	static const bool bUI = FParse::Param(FCommandLine::Get(), TEXT("DodgeUI"));
-	const FStep* const Script = bHeroShow ? HeroSteps : bPracticeShow ? PracticeSteps : bSettingsShow ? SettingsSteps : bVictory ? VictorySteps : bUI ? UISteps : bCombos ? ComboSteps : Steps;
-	const int32 ScriptLength = bHeroShow ? static_cast<int32>(UE_ARRAY_COUNT(HeroSteps)) : bPracticeShow ? static_cast<int32>(UE_ARRAY_COUNT(PracticeSteps)) : bSettingsShow ? static_cast<int32>(UE_ARRAY_COUNT(SettingsSteps)) : bVictory ? static_cast<int32>(UE_ARRAY_COUNT(VictorySteps))
+	const FStep* const Script = bSelectShow ? SelectSteps : bHeroShow ? HeroSteps : bPracticeShow ? PracticeSteps : bSettingsShow ? SettingsSteps : bVictory ? VictorySteps : bUI ? UISteps : bCombos ? ComboSteps : Steps;
+	const int32 ScriptLength = bSelectShow ? static_cast<int32>(UE_ARRAY_COUNT(SelectSteps)) : bHeroShow ? static_cast<int32>(UE_ARRAY_COUNT(HeroSteps)) : bPracticeShow ? static_cast<int32>(UE_ARRAY_COUNT(PracticeSteps)) : bSettingsShow ? static_cast<int32>(UE_ARRAY_COUNT(SettingsSteps)) : bVictory ? static_cast<int32>(UE_ARRAY_COUNT(VictorySteps))
 		: bUI ? static_cast<int32>(UE_ARRAY_COUNT(UISteps)) : bCombos ? static_cast<int32>(UE_ARRAY_COUNT(ComboSteps)) : static_cast<int32>(UE_ARRAY_COUNT(Steps));
 
 	if (ShowcaseClock < ShowcaseRunUntil)
