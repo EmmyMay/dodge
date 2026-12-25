@@ -1,5 +1,6 @@
 #include "DodgeScore.h"
 #include "DodgeAutopilot.h"
+#include "DodgeCharacter.h"
 
 #include "Engine/World.h"
 #include "HAL/PlatformTime.h"
@@ -67,6 +68,8 @@ namespace
 	const FLinearColor Jade(0.35f, 1.f, 0.72f);
 	/** The Ice Skates' callouts: glacier blue, the power's own colour. */
 	const FLinearColor Glacier(0.55f, 0.85f, 1.f);
+	/** Super Speed's TOO FAST: the power's own lime. */
+	const FLinearColor SpeedLime(0.75f, 1.f, 0.3f);
 }
 
 // ---- Reading ----------------------------------------------------------------------------------
@@ -310,6 +313,19 @@ void UDodgeScoreKeeper::RegisterDodge(const FDodgeInfo& Info)
 {
 	if (Stats.bFinished)
 	{
+		return;
+	}
+	if (Info.Kind == EDodgeKind::Outrun)
+	{
+		// Super Speed: the blade went through an afterimage. A dodge (it counts, it keeps the chain), but a modest one:
+		// flat points, one link, no closeness, no burst or skate bonus, and it ends a standing streak like any other.
+		++Stats.Dodges;
+		++Stats.SpeedDodges;
+		StandStreak = 0;
+		AdvanceChain(1, Info.bHasLocation ? &Info.Location : nullptr);
+		const int32 Points = OutrunPoints * Multiplier * (Info.bGold ? 2 : 1);
+		AddEvent(EDodgeScoreEventKind::Dodge, TEXT("TOO FAST"), Info.MoveName.IsEmpty() ? FString(TEXT("AFTERIMAGE")) : Info.MoveName,
+			Points, Multiplier, 0, Info.bGold, Info.bHasLocation ? &Info.Location : nullptr, SpeedLime);
 		return;
 	}
 	const bool bPerfect = Info.Gap >= 0.f && Info.Gap < PerfectGap;
@@ -592,11 +608,11 @@ void UDodgeScoreKeeper::FinishRound(bool bCleared, int32 LivesLeft, int32 MaxLiv
 
 	UE_LOG(LogDodgeScore, Display,
 		TEXT("DodgeScore: ROUND SUMMARY %s score %d grade %s | time %.1fs, dodges %d (acrobatic %d, perfect %d, close %d, combo %d), ")
-		TEXT("best chain %d, max x%d, best multi %d, kick-backs %d, hits %d, power-ups %d, waves %d, lives %d/%d, stars %d, gold pts %d"),
+		TEXT("best chain %d, max x%d, best multi %d, kick-backs %d, hits %d, power-ups %d, waves %d, lives %d/%d, stars %d, gold pts %d, too fast %d"),
 		bCleared ? TEXT("CLEARED") : TEXT("FAILED"), Stats.FinalScore, *Stats.Grade, Stats.TimeSurvived, Stats.Dodges,
 		Stats.AcrobaticDodges, Stats.PerfectDodges, Stats.CloseDodges, Stats.ComboMoveDodges, Stats.BestChain, Stats.MaxMultiplier,
 		Stats.BestMultiDodge, Stats.KickBacks, Stats.HitsTaken, Stats.PowerUpsCollected, Stats.WavesCleared, Stats.LivesLeft,
-		Stats.MaxLives, Stats.Stars, Stats.GoldPoints);
+		Stats.MaxLives, Stats.Stars, Stats.GoldPoints, Stats.SpeedDodges);
 }
 
 void UDodgeScoreKeeper::SetRoundPlacement(bool bNewHighScore, int32 LeaderboardRank)
@@ -780,5 +796,33 @@ bool UDodgeScoreKeeper::RunSelfTest()
 	Check(Skate(EDodgeKind::Stand, 100.f, true, true) == (StandPoints + SkateCarvePoints) * Mult() && LastIce() && LastIce()->Title == TEXT("CARVE")
 		&& Keeper->GetRoundStatsRef().SkateDodges == 4 && Keeper->GetRoundStatsRef().SkateCarves == 3,
 		TEXT("skates: the glide carves too; stats count"));
+
+	// Super Speed (25 Dec 2026): a blade through an afterimage is TOO FAST: a dodge, worth less than any perfect one.
+	Keeper->ResetRound();
+	{
+		auto Outrun = [Keeper, &Clock](double Step)
+		{
+			Clock += Step;
+			FDodgeInfo Info;
+			Info.Kind = EDodgeKind::Outrun;
+			Info.Gap = 0.f; // It touched: the gap must not make it "perfect".
+			Info.GameTime = Clock;
+			Info.bSkating = true;
+			const int32 Before = Keeper->GetScore();
+			Keeper->RegisterDodge(Info);
+			return Keeper->GetScore() - Before;
+		};
+		const int32 Got = Outrun(1.0);
+		const FDodgeScoreEvent* Event = Keeper->GetLastEvent();
+		const FDodgeRoundStats& Now = Keeper->GetRoundStatsRef();
+		Check(Got == OutrunPoints && Event && Event->Title == TEXT("TOO FAST") && Now.Dodges == 1 && Now.SpeedDodges == 1
+			&& Now.PerfectDodges == 0 && Keeper->GetChain() == 1 && Now.SkateDodges == 0,
+			TEXT("too fast: flat points, one link, a dodge but not a perfect one, no skate bonus"));
+		Check(OutrunPoints < SidestepPoints * PerfectFactor && OutrunPoints < AcrobaticPoints, TEXT("too fast pays less than any perfect dodge"));
+		const int32 Again = Outrun(0.1);
+		Check(Again == OutrunPoints && Keeper->GetRoundStatsRef().BestMultiDodge <= 1, TEXT("too fast twice at once: no multi-dodge bonus"));
+	}
+	// ...and the rule for when a blade goes through him (ADodgeCharacter::OutrunsHit).
+	Check(ADodgeCharacter::RunOutrunSelfTest(), TEXT("Super Speed: moving fast outruns a blade, standing still does not"));
 	return bAllPassed;
 }

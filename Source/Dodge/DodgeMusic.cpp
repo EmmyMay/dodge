@@ -176,17 +176,18 @@ void ADodgeMusic::Tick(float DeltaSeconds)
 
 	// Each layer's level.
 	float Target[LayerCount] = {};
+	// Alone (the title, a game over, the results) the bed and the calm take are lifted (see SoloBoost).
 	if (bWaiting || Phase == EDodgePhase::Title)
 	{
-		Target[Bed] = 1.f;
+		Target[Bed] = SoloBoost;
 	}
 	else if (bLost)
 	{
-		Target[Calm] = 1.f;
+		Target[Calm] = SoloBoost;
 	}
 	else if (bWon && !bVictory)
 	{
-		Target[Bed] = 0.75f; // The results: back to the quiet bed.
+		Target[Bed] = 0.75f * SoloBoost; // The results: back to the quiet bed.
 	}
 	else
 	{
@@ -227,8 +228,10 @@ void ADodgeMusic::Tick(float DeltaSeconds)
 		Muffle = 0.f;
 	}
 	MuffleBlend += (Muffle - MuffleBlend) * (1.f - FMath::Exp(-RealDelta / (Muffle > MuffleBlend ? 0.05f : 0.25f)));
+	UpdateDuck(GameMode, UGameplayStatics::IsGamePaused(this) ? 0.f : RealDelta);
+	// The big-moment dip and the muffle don't stack: a perfect dodge in bullet time dips as far as the deeper of the two.
 	const float Master = BaseVolume * GetPlayerMusicVolume() * (UGameplayStatics::IsGamePaused(this) ? 0.45f : 1.f)
-		* FMath::Lerp(1.f, 0.6f, MuffleBlend);
+		* FMath::Min(FMath::Lerp(1.f, 0.6f, MuffleBlend), DuckGain);
 	const float LowPass = FMath::Lerp(20000.f, 700.f, FMath::Pow(MuffleBlend, 0.7f));
 	for (int32 Layer = 0; Layer < LayerCount; ++Layer)
 	{
@@ -247,6 +250,72 @@ void ADodgeMusic::Tick(float DeltaSeconds)
 		UE_LOG(LogTemp, Display, TEXT("Dodge music: intensity %.2f  bed %.2f pulse %.2f koto %.2f drums %.2f tension %.2f calm %.2f  x%.2f"),
 			Intensity, Volume[Bed], Volume[Pulse], Volume[Koto], Volume[Drums], Volume[Tension], Volume[Calm], Master);
 	}
+}
+
+void ADodgeMusic::UpdateDuck(const ADodgeGameMode* GameMode, float RealDelta)
+{
+	const UDodgeScoreKeeper* Score = GameMode ? GameMode->GetScoreKeeper() : nullptr;
+	if (Score)
+	{
+		const TArray<FDodgeScoreEvent>& Events = Score->GetEvents();
+		const int32 Newest = Events.IsEmpty() ? 0 : Events.Last().Serial;
+		if (DuckSerial < 0 || Newest < DuckSerial)
+		{
+			DuckSerial = Newest < DuckSerial ? 0 : Newest; // First look: nothing to dip for. A new round: serials restart.
+		}
+		for (int32 Index = Events.Num() - 1; Index >= 0 && Events[Index].Serial > DuckSerial; --Index)
+		{
+			const FDodgeScoreEvent& Event = Events[Index];
+			// How far down (gain) and for how long it holds there (seconds) before it comes back.
+			float Depth = 1.f;
+			float Hold = 0.f;
+			switch (Event.Kind)
+			{
+			case EDodgeScoreEventKind::Dodge:
+				if (Event.Title.StartsWith(TEXT("PERFECT")))
+				{
+					Depth = Event.Tier >= 2 ? 0.63f : 0.72f; // -4 dB / -3 dB
+					Hold = 0.35f;
+				}
+				break;
+			case EDodgeScoreEventKind::MultiDodge:
+				Depth = 0.72f;
+				Hold = 0.35f;
+				break;
+			case EDodgeScoreEventKind::KickBack:
+				Depth = 0.72f;
+				Hold = 0.4f;
+				break;
+			case EDodgeScoreEventKind::PowerUp:
+				Depth = 0.6f; // -4.4 dB: the pick-up sting and the power's own sound
+				Hold = 0.7f;
+				break;
+			case EDodgeScoreEventKind::WaveClear:
+				Depth = 0.56f; // -5 dB
+				Hold = 1.f;
+				break;
+			default:
+				break;
+			}
+			if (Depth < 1.f)
+			{
+				DuckTarget = FMath::Min(DuckTarget, Depth);
+				DuckHold = FMath::Max(DuckHold, Hold);
+			}
+		}
+		DuckSerial = Newest;
+	}
+	// Down fast (40 ms), hold, then back over about half a second.
+	if (DuckHold > 0.f)
+	{
+		DuckHold -= RealDelta;
+	}
+	else
+	{
+		DuckTarget = 1.f;
+	}
+	const float Time = DuckTarget < DuckGain ? 0.04f : 0.5f;
+	DuckGain += (DuckTarget - DuckGain) * (1.f - FMath::Exp(-RealDelta / Time));
 }
 
 void ADodgeMusic::ApplyLayer(int32 Layer, float NewVolume, bool bFilter, float LowPass)

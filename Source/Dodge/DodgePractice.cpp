@@ -3,6 +3,7 @@
 #include "DodgePractice.h"
 
 #include "DodgeCharacter.h"
+#include "DodgePickup.h"
 #include "DodgeProjectile.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
@@ -95,6 +96,60 @@ const TCHAR* FDodgePracticeOptions::GetSpeedName(int32 InSpeed)
 {
 	static const TCHAR* const Names[SpeedCount] = { TEXT("100%"), TEXT("75%"), TEXT("50%") };
 	return Names[FMath::Clamp(InSpeed, 0, SpeedCount - 1)];
+}
+
+const TCHAR* FDodgePracticeOptions::GetPowerModeName(int32 Mode)
+{
+	static const TCHAR* const Names[PowerModeCount] = { TEXT("NONE"), TEXT("DROP IN"), TEXT("ON DEMAND"), TEXT("BOTH") };
+	return Names[FMath::Clamp(Mode, 0, PowerModeCount - 1)];
+}
+
+const TCHAR* FDodgePracticeOptions::GetDropRateName(int32 InRate)
+{
+	static const TCHAR* const Names[DropRateCount] = { TEXT("0.25X"), TEXT("0.5X"), TEXT("1X"), TEXT("2X"), TEXT("4X") };
+	return Names[FMath::Clamp(InRate, 0, DropRateCount - 1)];
+}
+
+float FDodgePracticeOptions::GetDropRate() const
+{
+	static const float Rates[DropRateCount] = { 0.25f, 0.5f, 1.f, 2.f, 4.f };
+	return Rates[FMath::Clamp(DropRate, 0, DropRateCount - 1)];
+}
+
+FVector2D FDodgePracticeOptions::GetDropInterval(const FVector2D& RealRoundInterval) const
+{
+	return RealRoundInterval / GetDropRate();
+}
+
+int32 FDodgePracticeOptions::GetMaxDropsAtOnce() const
+{
+	const float Times = GetDropRate();
+	return Times >= 4.f ? 3 : (Times >= 2.f ? 2 : 1);
+}
+
+bool FDodgePracticeOptions::AllowsDrop(EDodgePower Power) const
+{
+	const int32 Index = static_cast<int32>(Power);
+	return Index >= 0 && Index < static_cast<int32>(EDodgePower::Count) && (DropMask & (1u << Index)) != 0;
+}
+
+void FDodgePracticeOptions::SetDrop(EDodgePower Power, bool bAllowed)
+{
+	const int32 Index = static_cast<int32>(Power);
+	if (Index >= 0 && Index < static_cast<int32>(EDodgePower::Count))
+	{
+		DropMask = bAllowed ? (DropMask | (1u << Index)) : (DropMask & ~(1u << Index));
+	}
+}
+
+int32 FDodgePracticeOptions::CountDrops() const
+{
+	int32 Count = 0;
+	for (int32 Index = 0; Index < static_cast<int32>(EDodgePower::Count); ++Index)
+	{
+		Count += AllowsDrop(static_cast<EDodgePower>(Index)) ? 1 : 0;
+	}
+	return Count;
 }
 
 // ---- Drills --------------------------------------------------------------------------------------
@@ -205,6 +260,36 @@ namespace DodgePractice
 			bSawFuma |= Type == EDodgeProjectileType::Fuma;
 		}
 		Check(bBoth && bSawKunai && bSawFuma, TEXT("kunai and fuma on: both thrown, nothing else"));
+
+		// Power-ups (25 Dec 2026): dropping in and on demand, the rate, which ones drop.
+		FDodgePracticeOptions Drops;
+		const int32 PowerCount = static_cast<int32>(EDodgePower::Count);
+		Check(Drops.DropsOn() && Drops.OnDemandOn() && Drops.GetDropRate() == 1.f && Drops.CountDrops() == PowerCount
+			&& Drops.GetMaxDropsAtOnce() == 1, TEXT("power-ups default: BOTH, 1x (a real round's rate), every power, one at a time"));
+		const FVector2D Round(8.f, 12.f);
+		Drops.DropRate = 0;
+		const FVector2D Slow = Drops.GetDropInterval(Round);
+		Drops.DropRate = 4;
+		const FVector2D Fast = Drops.GetDropInterval(Round);
+		Check(Slow.Equals(FVector2D(32.f, 48.f)) && Fast.Equals(FVector2D(2.f, 3.f)) && Drops.GetMaxDropsAtOnce() == 3,
+			TEXT("drop rate: 0.25x is every 32-48 s, 4x every 2-3 s with three on the floor at most"));
+		Check(FCString::Strcmp(FDodgePracticeOptions::GetDropRateName(4), TEXT("4X")) == 0
+			&& FCString::Strcmp(FDodgePracticeOptions::GetPowerModeName(1), TEXT("DROP IN")) == 0, TEXT("drop names"));
+		bool bModes = true;
+		const bool WantDrops[] = { false, true, false, true };
+		const bool WantDemand[] = { false, false, true, true };
+		for (int32 Mode = 0; Mode < FDodgePracticeOptions::PowerModeCount; ++Mode)
+		{
+			Drops.PowerMode = Mode;
+			bModes &= Drops.DropsOn() == WantDrops[Mode] && Drops.OnDemandOn() == WantDemand[Mode];
+		}
+		Check(bModes, TEXT("power-up modes: NONE, DROP IN (drops only), ON DEMAND (menu only), BOTH"));
+		Drops.SetDrop(EDodgePower::SuperSpeed, false);
+		Drops.SetDrop(EDodgePower::Life, false);
+		Check(!Drops.AllowsDrop(EDodgePower::SuperSpeed) && Drops.AllowsDrop(EDodgePower::Shield) && Drops.CountDrops() == PowerCount - 2,
+			TEXT("which drop: two turned off, the rest still drop"));
+		Drops.SetDrop(EDodgePower::SuperSpeed, true);
+		Check(Drops.AllowsDrop(EDodgePower::SuperSpeed) && !Drops.AllowsDrop(EDodgePower::Count), TEXT("which drop: back on; Count is never a power"));
 		return bAll;
 	}
 }

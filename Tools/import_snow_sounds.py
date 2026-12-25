@@ -21,3 +21,8 @@ for name in sorted(os.listdir(SOURCE)):
 unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
 with open(os.path.join(PROJECT_DIR, "Saved", "snow_sound_import.txt"), "w") as report:
     report.write("\n".join(", ".join(str(p) for p in t.get_editor_property("imported_object_paths")) for t in tasks) + "\nDONE\n")
+
+# The concurrency groups (Tools/import_sounds.py): a re-import must not leave these waves without theirs.
+import runpy  # noqa: E402
+os.environ["DODGE_SOUND_STEP"] = "concurrency"
+runpy.run_path(os.path.join(PROJECT_DIR, "Tools", "import_sounds.py"))

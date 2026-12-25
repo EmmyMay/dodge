@@ -19,7 +19,7 @@ enum class EDodgePower : uint8
 	Gold,   // Double style points for 10 s.
 	KickBack, // 3 kicks for 15 s: a weapon about to hit is kicked back at its thrower, who is stunned for 6 s.
 	ShadowClone, // For 10 s every move leaves a smoky double of James; about half the throws go at a double instead.
-	SuperSpeed, // For 8 s James runs, dodges and flips much faster, trailing wind and afterimages.
+	SuperSpeed, // For 8 s James runs, dodges and flips much faster; moving fast, weapons pass through his afterimage (TOO FAST).
 	StillWater, // For 3 s every weapon in the air hangs frozen in a ring of frost and the ninjas stop mid-throw.
 	ThunderClap, // A stored charge: the Thunder button (touchpad / G) shatters every weapon near him and staggers the ninjas.
 	CloudStep, // For 12 s he can jump again in mid-air off a puff of cloud, once per jump.

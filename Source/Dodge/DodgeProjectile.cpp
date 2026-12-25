@@ -732,7 +732,7 @@ bool ADodgeProjectile::TryHitPlayerBody()
 	const FVector From = bHasLastBodyTest ? LastBodyTestLocation : Location;
 	LastBodyTestLocation = Location;
 	bHasLastBodyTest = true;
-	if (bSpent || bReturned)
+	if (bSpent || bReturned || bOutran)
 	{
 		return false;
 	}
@@ -764,6 +764,12 @@ bool ADodgeProjectile::TryHitPlayerBody()
 		SetActorLocation(Where);
 		KickBack();
 		return true;
+	}
+	// Super Speed, moving fast: it meets only his afterimage and flies on through (TOO FAST), whatever he does next.
+	if (Player->TryOutrunHit(Where, Movement->Velocity))
+	{
+		bOutran = true;
+		return false;
 	}
 	// While the player is recovering from a hit, projectiles fly straight through.
 	Player->SetHitContact(Where); // Where the blade met him: the hit reaction bends that part of the body away.

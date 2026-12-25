@@ -26,6 +26,7 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/App.h"
+#include "DodgePlayerOutfit.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
@@ -157,6 +158,10 @@ ADodgeCharacter::ADodgeCharacter()
 		Body->SetHiddenInGame(true);
 		Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 	}
+	// James's ninja-trial gi is in SK_Player itself (Tools/make_player_outfit.py); only the headband's two long
+	// tails move on their own. They switch themselves off on a mesh without the outfit.
+	HeadbandTails = CreateDefaultSubobject<UDodgeHeadbandTails>(TEXT("HeadbandTails"));
+	HeadbandTails->SetupAttachment(Skin);
 
 	// The shield power-up's bubble, hidden until it is picked up.
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
@@ -2116,6 +2121,99 @@ float ADodgeCharacter::GetGapToSphere(const FVector& Center, float Radius) const
 
 	const FVector Closest = FMath::ClosestPointOnSegment(Center, CapsuleCenter - Axis, CapsuleCenter + Axis);
 	return FVector::Dist(Center, Closest) - CapsuleRadius - Radius;
+}
+
+// ---- Super Speed's defence (25 Dec 2026) ------------------------------------------------------------
+// The power used to make him faster and nothing else, so a sped-up James ran into the blades he couldn't read in
+// time. Now speed is the dodge: moving fast, a blade that reaches him meets only the afterimage he left behind. It
+// scores (TOO FAST), but less than reading the blade and dodging it close, and standing still he is hit as ever.
+
+bool ADodgeCharacter::OutrunsHit(float SpeedBlend, EDodgeMove Move, bool bTaunting, bool bStandMode, float Speed2D, float BoostedRunSpeed)
+{
+	// Only while the power is really on (not in its first or last moments), and never planted.
+	if (SpeedBlend < 0.5f || bStandMode)
+	{
+		return false;
+	}
+	switch (Move)
+	{
+	case EDodgeMove::None:
+		break; // Running (or a plain jump off the run): only fast enough counts.
+	case EDodgeMove::Stand:   // Feet planted.
+	case EDodgeMove::Stagger: // Already knocked back.
+	case EDodgeMove::Landing: // A heavy crouch on the spot.
+		return false;
+	case EDodgeMove::Combo:
+		return !bTaunting; // The taunt stands wide open on purpose.
+	default:
+		return true; // Rolls, slides, flips, cartwheels, slips, kicks: every dodge move is a blur at this speed.
+	}
+	return BoostedRunSpeed > 0.f && Speed2D >= OutrunRunFraction * BoostedRunSpeed;
+}
+
+bool ADodgeCharacter::IsOutrunning() const
+{
+	if (bDead)
+	{
+		return false;
+	}
+	const ADodgeGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<ADodgeGameMode>() : nullptr;
+	if (!GameMode || GameMode->GetSpeedRemaining() <= 0.f)
+	{
+		return false;
+	}
+	return OutrunsHit(GameMode->GetSpeedBlend(), CurrentMove, IsTaunting(), IsInStandMode(), GetVelocity().Size2D(),
+		DefaultMaxWalkSpeed * FMath::Max(GameMode->GetSpeedRunScale(), 1.f));
+}
+
+bool ADodgeCharacter::TryOutrunHit(const FVector& Where, const FVector& WeaponVelocity, bool bIcicle)
+{
+	if (!IsOutrunning())
+	{
+		return false;
+	}
+	++OutrunCount;
+	// The afterimage he leaves where it went through, a soft whoosh and the lightest buzz: no flinch, no hit-stop.
+	if (ADodgePowerFX* PowerFX = ADodgePowerFX::Get(this))
+	{
+		PowerFX->OnOutrun(Where, WeaponVelocity);
+	}
+	ADodgeGameMode::PlayDodgeSoundAt(this, EDodgeSound::NearMiss, Where, 0.7f, 1.35f);
+	if (ADodgePlayerController* PlayerController = Cast<ADodgePlayerController>(GetController()))
+	{
+		PlayerController->Rumble(0.18f, 0.08f);
+	}
+	if (ADodgeGameMode* GameMode = GetWorld()->GetAuthGameMode<ADodgeGameMode>())
+	{
+		GameMode->RegisterOutrun(Where, bIcicle);
+	}
+	return true;
+}
+
+bool ADodgeCharacter::RunOutrunSelfTest()
+{
+	bool bAll = true;
+	auto Check = [&bAll](bool bOk, const TCHAR* What)
+	{
+		UE_LOG(LogTemp, Display, TEXT("DodgeOutrun: selftest %s: %s"), bOk ? TEXT("ok  ") : TEXT("FAIL"), What);
+		bAll &= bOk;
+	};
+	constexpr float Boosted = 750.f * 1.36f;
+	Check(OutrunsHit(1.f, EDodgeMove::None, false, false, Boosted, Boosted), TEXT("sped up, running flat out: a blade goes through"));
+	Check(OutrunsHit(1.f, EDodgeMove::None, false, false, Boosted * 0.6f, Boosted), TEXT("sped up, running at 60%: through"));
+	Check(!OutrunsHit(1.f, EDodgeMove::None, false, false, 0.f, Boosted), TEXT("sped up, standing still: hit"));
+	Check(!OutrunsHit(1.f, EDodgeMove::None, false, false, Boosted * 0.4f, Boosted), TEXT("sped up, barely moving (40%): hit"));
+	Check(!OutrunsHit(1.f, EDodgeMove::None, false, true, Boosted, Boosted), TEXT("sped up, in stand mode: hit"));
+	Check(!OutrunsHit(1.f, EDodgeMove::Stand, false, false, 0.f, Boosted), TEXT("sped up, a stand dodge: hit"));
+	Check(OutrunsHit(1.f, EDodgeMove::Roll, false, false, 0.f, Boosted) && OutrunsHit(1.f, EDodgeMove::Flip, false, false, 0.f, Boosted)
+		&& OutrunsHit(1.f, EDodgeMove::Slip, false, false, 0.f, Boosted), TEXT("sped up, any dodge move (roll, flip, slip): through"));
+	Check(!OutrunsHit(1.f, EDodgeMove::Stagger, false, false, Boosted, Boosted) && !OutrunsHit(1.f, EDodgeMove::Landing, false, false, Boosted, Boosted),
+		TEXT("a stagger or a hard landing: hit"));
+	Check(OutrunsHit(1.f, EDodgeMove::Combo, false, false, 0.f, Boosted) && !OutrunsHit(1.f, EDodgeMove::Combo, true, false, 0.f, Boosted),
+		TEXT("a combo goes through, the taunt does not"));
+	Check(!OutrunsHit(0.f, EDodgeMove::Roll, false, false, Boosted, Boosted) && !OutrunsHit(0.3f, EDodgeMove::None, false, false, Boosted, Boosted),
+		TEXT("no Super Speed (or only its fading edge): hit"));
+	return bAll;
 }
 
 bool ADodgeCharacter::TryTakeHit(const FVector& ProjectileVelocity)

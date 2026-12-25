@@ -74,7 +74,7 @@ namespace
 		const TCHAR* Name;
 		int32 Takes;
 	};
-	const FIcicleSound IcicleSounds[] = { { TEXT("S_IceCreak"), 2 }, { TEXT("S_IceShatter"), 3 } };
+	const FIcicleSound IcicleSounds[] = { { TEXT("S_IceCreak"), 4 }, { TEXT("S_IceShatter"), 5 } };
 
 	const FLinearColor IceBlue(0.3f, 0.75f, 1.f);
 	const FLinearColor ShadowBlue(0.004f, 0.01f, 0.03f);
@@ -186,7 +186,7 @@ void ADodgeIcicle::Setup(const FVector& InTarget, float WarnSeconds, float InRad
 	Ice->SetWorldLocationAndRotation(LastTip, Lean);
 
 	// It breaks off with a creak and a crack, high above.
-	ADodgeGameMode::PlayArenaSoundAt(this, LevelSound(TEXT("S_IceCreak"), 2), Target + FVector(0.f, 0.f, 700.f), 0.7f,
+	ADodgeGameMode::PlayArenaSoundAt(this, LevelSound(TEXT("S_IceCreak"), 4), Target + FVector(0.f, 0.f, 700.f), 0.7f,
 		FMath::FRandRange(0.9f, 1.15f));
 }
 
@@ -275,17 +275,25 @@ void ADodgeIcicle::Tick(float DeltaSeconds)
 		}
 	}
 	// Right under it on the way down: struck by the icicle itself.
-	if (bPlayerAlive && !bHitPlayer && Tip.Z < Target.Z + 450.f
+	if (bPlayerAlive && !bHitPlayer && !bOutran && Tip.Z < Target.Z + 450.f
 		&& FVector::DistSquared2D(Player->GetActorLocation(), Target) < FMath::Square(Radius + 150.f))
 	{
 		FVector Where;
-		if (Player->SweepHitsBody(LastTip, Tip, FallRadius, &Where) && Player->TryTakeHit(GetHitVelocity(Player)))
+		if (Player->SweepHitsBody(LastTip, Tip, FallRadius, &Where))
 		{
-			bHitPlayer = true;
-			Shatter(Where, true);
-			bLanded = true;
-			Destroy();
-			return;
+			if (Player->TryOutrunHit(Where, GetHitVelocity(Player), true))
+			{
+				// Super Speed, moving fast: it falls through his afterimage (TOO FAST) and shatters on the snow as usual.
+				bOutran = true;
+			}
+			else if (Player->TryTakeHit(GetHitVelocity(Player)))
+			{
+				bHitPlayer = true;
+				Shatter(Where, true);
+				bLanded = true;
+				Destroy();
+				return;
+			}
 		}
 	}
 	LastTip = Tip;
@@ -300,12 +308,17 @@ void ADodgeIcicle::Land()
 	bLanded = true;
 	ADodgeCharacter* Player = Cast<ADodgeCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	ADodgeGameMode* GameMode = GetWorld()->GetAuthGameMode<ADodgeGameMode>();
-	if (Player && !Player->IsDead() && !bHitPlayer)
+	if (Player && !Player->IsDead() && !bHitPlayer && !bOutran)
 	{
 		const float Gap = GetGapToBurst(Player, Target, Radius);
 		if (Gap < 0.f)
 		{
-			bHitPlayer = Player->TryTakeHit(GetHitVelocity(Player));
+			// Caught in the burst: unless he is too fast for it (Super Speed), when it bursts on his afterimage.
+			const FVector Where = Player->GetActorLocation();
+			if (!Player->TryOutrunHit(Where, GetHitVelocity(Player), true))
+			{
+				bHitPlayer = Player->TryTakeHit(GetHitVelocity(Player));
+			}
 		}
 		else if (Gap < ADodgeProjectile::NearMissGap && GameMode && !GameMode->IsGameOver())
 		{
@@ -359,7 +372,7 @@ void ADodgeIcicle::Shatter(const FVector& At, bool bOnPlayer)
 		}
 	}
 
-	ADodgeGameMode::PlayArenaSoundAt(this, LevelSound(TEXT("S_IceShatter"), 3), At, bOnPlayer ? 1.f : 0.85f, FMath::FRandRange(0.9f, 1.12f));
+	ADodgeGameMode::PlayArenaSoundAt(this, LevelSound(TEXT("S_IceShatter"), 5), At, bOnPlayer ? 1.f : 0.85f, FMath::FRandRange(0.9f, 1.12f));
 	if (ADodgeCharacter* Player = Cast<ADodgeCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
 		const float Close = 1.f - FMath::Clamp(FVector::Dist2D(Player->GetActorLocation(), At) / 700.f, 0.f, 1.f);

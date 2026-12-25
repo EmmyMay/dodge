@@ -211,6 +211,7 @@ void ADodgePowerFX::BeginPlay()
 	bShowcaseShots = !FParse::Param(FCommandLine::Get(), TEXT("DodgePowerShowcaseNoShots"));
 	FParse::Value(FCommandLine::Get(), TEXT("DodgeShotPrefix="), ShotPrefix);
 	bShowcaseFocusTime = bShowcase && FParse::Param(FCommandLine::Get(), TEXT("DodgePowerShowcaseFocusTime"));
+	bOutrunTest = !bShowcase && FParse::Param(FCommandLine::Get(), TEXT("DodgeOutrunTest"));
 }
 
 bool ADodgePowerFX::FindPlayer()
@@ -330,6 +331,10 @@ void ADodgePowerFX::Tick(float DeltaSeconds)
 	if (bShowcase)
 	{
 		RunShowcase(RealDelta);
+	}
+	else if (bOutrunTest)
+	{
+		RunOutrunTest(RealDelta);
 	}
 	if (!FindPlayer())
 	{
@@ -545,7 +550,7 @@ void ADodgePowerFX::BurstOrb(int32 Index)
 
 void ADodgePowerFX::QueueShots(std::initializer_list<float> Delays)
 {
-	if (bShowcase && bShowcaseShots)
+	if ((bShowcase || bOutrunTest) && bShowcaseShots)
 	{
 		for (const float Delay : Delays)
 		{

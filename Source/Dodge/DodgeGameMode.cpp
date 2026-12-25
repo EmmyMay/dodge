@@ -510,35 +510,46 @@ void ADodgeGameMode::SpawnPickup()
 		return;
 	}
 
-	// Which one: a life only when one has been lost, and never the same kind twice running.
+	// Which one: a life only when one has been lost, and never the same kind twice running. In practice, only the ones
+	// the options let drop (DodgePractice::Options().DropMask); if that leaves only the last one, it may come again.
 	TArray<EDodgePower> Choices;
-	auto Add = [&Choices, this](EDodgePower Power, int32 Weight)
+	const FDodgePracticeOptions& PracticeOptions = DodgePractice::Options();
+	bool bAllowRepeat = false;
+	auto Add = [&Choices, &bAllowRepeat, &PracticeOptions, this](EDodgePower Power, int32 Weight)
 	{
-		for (int32 Index = 0; Index < (Power == LastPower ? 0 : Weight); ++Index)
+		if (bPractice && !PracticeOptions.AllowsDrop(Power))
+		{
+			return;
+		}
+		for (int32 Index = 0; Index < (Power == LastPower && !bAllowRepeat ? 0 : Weight); ++Index)
 		{
 			Choices.Add(Power);
 		}
 	};
-	Add(EDodgePower::Shield, 3);
-	Add(EDodgePower::Focus, 2);
-	Add(EDodgePower::Smoke, WaveIndex > 0 ? 2 : 1);
-	Add(EDodgePower::Gold, 2);
-	Add(EDodgePower::KickBack, WaveIndex > 0 ? 3 : 2);
-	Add(EDodgePower::ShadowClone, WaveIndex > 0 ? 2 : 1);
-	// 23 Dec 2026. Super Speed and Cloud Step help you get away but need skill to use; Still Water and Thunder Clap are
-	// the big saves, so they stay rarer, and the clap only comes again once its charge is spent.
-	Add(EDodgePower::SuperSpeed, 2);
-	Add(EDodgePower::CloudStep, WaveIndex > 0 ? 2 : 1);
-	Add(EDodgePower::StillWater, WaveIndex > 0 ? 2 : 1);
-	Add(EDodgePower::ThunderClap, ThunderCharges > 0 ? 0 : (WaveIndex > 0 ? 2 : 1));
-	// The frozen pass's own power: Ice Skates, only there (and not while a pair is still on).
-	if (LevelNumber == 2)
+	for (int32 Pass = 0; Pass < 2 && Choices.IsEmpty(); ++Pass)
 	{
-		Add(EDodgePower::IceSkates, SkatesRemaining > 0.f ? 0 : 3);
-	}
-	if (Player->GetLives() < Player->GetMaxLives())
-	{
-		Add(EDodgePower::Life, 3);
+		bAllowRepeat = Pass == 1 && bPractice;
+		Add(EDodgePower::Shield, 3);
+		Add(EDodgePower::Focus, 2);
+		Add(EDodgePower::Smoke, WaveIndex > 0 ? 2 : 1);
+		Add(EDodgePower::Gold, 2);
+		Add(EDodgePower::KickBack, WaveIndex > 0 ? 3 : 2);
+		Add(EDodgePower::ShadowClone, WaveIndex > 0 ? 2 : 1);
+		// 23 Dec 2026. Super Speed and Cloud Step help you get away but need skill to use; Still Water and Thunder Clap are
+		// the big saves, so they stay rarer, and the clap only comes again once its charge is spent.
+		Add(EDodgePower::SuperSpeed, 2);
+		Add(EDodgePower::CloudStep, WaveIndex > 0 ? 2 : 1);
+		Add(EDodgePower::StillWater, WaveIndex > 0 ? 2 : 1);
+		Add(EDodgePower::ThunderClap, ThunderCharges > 0 ? 0 : (WaveIndex > 0 ? 2 : 1));
+		// The frozen pass's own power: Ice Skates, only there (and not while a pair is still on).
+		if (LevelNumber == 2)
+		{
+			Add(EDodgePower::IceSkates, SkatesRemaining > 0.f ? 0 : 3);
+		}
+		if (Player->GetLives() < Player->GetMaxLives())
+		{
+			Add(EDodgePower::Life, 3);
+		}
 	}
 	if (Choices.IsEmpty())
 	{
@@ -937,6 +948,37 @@ void ADodgeGameMode::RegisterDodge(bool bAcrobatic, float MeasuredGap)
 	{
 		PlayDodgeSound(this, EDodgeSound::Style, 0.4f, 1.25f);
 	}
+}
+
+void ADodgeGameMode::RegisterOutrun(const FVector& Where, bool bIcicle)
+{
+	if (bGameOver)
+	{
+		return;
+	}
+	if (bPractice)
+	{
+		// The close-call meter shows it as its own kind of pass (lime TOO FAST), not as a 0 cm perfect.
+		FDodgePracticePass Pass;
+		Pass.Gap = 0.f;
+		Pass.bOutran = true;
+		Pass.bIcicle = bIcicle;
+		AddPracticePass(Pass);
+	}
+	const ADodgeCharacter* Player = Cast<ADodgeCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	using FDodgeInfo = UDodgeScoreKeeper::FDodgeInfo;
+	FDodgeInfo Info;
+	Info.Kind = UDodgeScoreKeeper::EDodgeKind::Outrun;
+	Info.Gap = 0.f;
+	Info.bGold = GoldRemaining > 0.f;
+	Info.Location = Where;
+	Info.bHasLocation = true;
+	const EDodgeMove Move = Player ? Player->GetCurrentMove() : EDodgeMove::None;
+	Info.MoveName = bIcicle ? TEXT("ICICLE") : TEXT("AFTERIMAGE");
+	ScoreKeeper->RegisterDodge(Info);
+	SyncCallouts();
+	UE_LOG(LogTemp, Display, TEXT("Dodge: TOO FAST: %s passed through the afterimage (move %d, speed %.0f)"), bIcicle ? TEXT("icicle") : TEXT("weapon"),
+		static_cast<int32>(Move), Player ? Player->GetVelocity().Size2D() : 0.f);
 }
 
 int32 ADodgeGameMode::GetStyleScore() const

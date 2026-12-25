@@ -15,12 +15,16 @@ Builds the materials of the arena-look pass in /Game/Dodge/Materials (new assets
                  The pattern is the Megascans mossy boulder's colour map, projected from above in world space at
                  two scales, so no two stains look alike.
 
-Run it (shaders compile, so it needs a renderer):
+  M_DodgeCourtFloor  level 1's paving without its visible repeat (see build_court_floor).
+
+Run it (shaders compile, so it needs a renderer); DODGE_MATERIALS=CourtFloor (or Ninja, Grime, comma-separated)
+builds only those:
   UnrealEditor Dodge.uproject -run=pythonscript -script="$PWD/Tools/make_arena_look_materials.py" -unattended -nosplash -nosound -AllowCommandletRendering
 Writes Saved/arena_look_materials.txt.
 """
 
 import os
+import sys
 import unreal
 
 FOLDER = "/Game/Dodge/Materials"
@@ -129,18 +133,21 @@ def sampler_for(texture):
     if compression in (unreal.TextureCompressionSettings.TC_GRAYSCALE, unreal.TextureCompressionSettings.TC_ALPHA):
         return unreal.MaterialSamplerType.SAMPLERTYPE_GRAYSCALE if texture.get_editor_property("srgb") \
             else unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE
-    if compression == unreal.TextureCompressionSettings.TC_MASKS or not texture.get_editor_property("srgb"):
+    if compression == unreal.TextureCompressionSettings.TC_MASKS:
+        return unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
+    if not texture.get_editor_property("srgb"):
         return unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
     return unreal.MaterialSamplerType.SAMPLERTYPE_COLOR
 
 
-def texture(mat, name, path, x, y, uv=None):
+def texture(mat, name, path, x, y, uv=None, sampler=None):
     tex = unreal.load_asset(path)
     n = node(mat, unreal.MaterialExpressionTextureSampleParameter2D, x, y)
     n.set_editor_property("parameter_name", name)
     if tex:
         n.set_editor_property("texture", tex)
-        n.set_editor_property("sampler_type", sampler_for(tex))
+        n.set_editor_property("sampler_type", sampler or sampler_for(tex))
+        log("%s sampler %s" % (name, n.get_editor_property("sampler_type")))
         log("%s: %s, compression %s, srgb %s" % (name, path, tex.get_editor_property("compression_settings"),
                                                 tex.get_editor_property("srgb")))
     else:
@@ -270,14 +277,173 @@ def build_grime():
     log("made " + mat.get_path_name())
 
 
-try:
-    build_ninja()
-except Exception as error:
-    log("FAILED ninja: %s" % error)
-try:
-    build_grime()
-except Exception as error:
-    log("FAILED grime: %s" % error)
+FLOOR_MAPS = "/Game/Dodge/Fab/shrine_stone_floor/Textures/Japanese_Shrine_Stone_Floor_tmgnacudy_2K_"
+
+
+def append(mat, a, b, x, y, a_out="", b_out=""):
+    n = node(mat, unreal.MaterialExpressionAppendVector, x, y)
+    wire(a, a_out, n, "A")
+    wire(b, b_out, n, "B")
+    return n
+
+
+def floor_noise(mat, position, x, y, levels=2):
+    """Gradient noise (the texture-based kind: cheaper than the ALU kinds) of a world position already divided by its
+    scale, 0..1."""
+    n = node(mat, unreal.MaterialExpressionNoise, x, y)
+    n.set_editor_property("scale", 1.0)
+    n.set_editor_property("levels", levels)
+    n.set_editor_property("output_min", 0.0)
+    n.set_editor_property("output_max", 1.0)
+    n.set_editor_property("turbulence", False)
+    try:
+        n.set_editor_property("noise_function", unreal.NoiseFunction.NOISEFUNCTION_GRADIENT_TEX)
+    except Exception as error:
+        log("noise function not set: %s" % error)
+    wire(position, "", n, "World Position")
+    return n
+
+
+def build_court_floor():
+    """M_DodgeCourtFloor: level 1's paving (Temple_Paving's Field and Path slots), the photographed shrine stone
+    without its visible repeat. Two samples of the same maps, the second turned 90 degrees, a little smaller and
+    shifted (VariantScale, VariantOffset) and tinted as a second stone (VariantTint), blended by a world-space noise
+    (VariantMaskScale cm, VariantGain, VariantBias) and by the two samples' AO (BlendHeight), so the change between
+    them follows the slabs' edges instead of a soft cross-fade. Over that: a broad warm/cool tint and a brightness
+    drift from the mossy boulder's colour map projected huge from above (TintScale cm, TintVariation, TintWarm,
+    TintCool, BrightVariation), roughness drifting with it (RoughLow, RoughHigh: polished and dusty patches), and
+    darker joints (JointGrime). The rest as M_DodgeTemplePBR: Tint, Desaturation, VertexColorAmount, MacroAmount,
+    MacroScale, MacroMean, NormalStrength, RoughnessScale, AOAmount. UVs are the mesh's (metres) times UVScale."""
+    mat = fresh_material("M_DodgeCourtFloor")
+    mat.set_editor_property("used_with_instanced_static_meshes", True)
+    base_tex = FLOOR_MAPS + "BaseColor"
+    normal_tex = FLOOR_MAPS + "Normal"
+    rough_tex = FLOOR_MAPS + "Roughness"
+    ao_tex = FLOOR_MAPS + "AO"
+
+    coords = node(mat, unreal.MaterialExpressionTextureCoordinate, -3400, 0)
+    uv = mul(mat, coords, scalar(mat, "UVScale", 0.4, -3400, 120), -3250, 40)
+    # The second sample: (u, v) -> (v, -u), scaled and shifted.
+    u = mask(mat, uv, "r", -3100, 200)
+    v = mask(mat, uv, "g", -3100, 300)
+    neg_u = mul(mat, u, const(mat, -1.0, -3100, 380), -2950, 250)
+    turned = append(mat, v, neg_u, -2800, 250)
+    uv_b = add(mat, mul(mat, turned, scalar(mat, "VariantScale", 0.93, -2800, 360), -2650, 280),
+               mask(mat, vector(mat, "VariantOffset", (0.37, 0.71, 0.0, 0.0), -2800, 450), "rg", -2650, 420), -2500, 320)
+
+    base_a = texture(mat, "BaseColorMap", base_tex, -2300, -700, uv)
+    base_b = texture(mat, "BaseColorMap", base_tex, -2300, -450, uv_b)
+    normal_a = texture(mat, "NormalMap", normal_tex, -2300, 100, uv)
+    normal_b = texture(mat, "NormalMap", normal_tex, -2300, 350, uv_b)
+    rough_a = texture(mat, "RoughnessMap", rough_tex, -2300, 650, uv, sampler=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    rough_b = texture(mat, "RoughnessMap", rough_tex, -2300, 900, uv_b, sampler=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    ao_a = texture(mat, "AOMap", ao_tex, -2300, 1200, uv, sampler=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    ao_b = texture(mat, "AOMap", ao_tex, -2300, 1450, uv_b, sampler=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    ao_a_r = mask(mat, ao_a, "r", -2050, 1200, "RGB")
+    ao_b_r = mask(mat, ao_b, "r", -2050, 1450, "RGB")
+
+    # Which stone shows: alpha 0 = the first sample, 1 = the turned one.
+    world = node(mat, unreal.MaterialExpressionWorldPosition, -3400, 1700)
+    variant_pos = div(mat, world, scalar(mat, "VariantMaskScale", 650.0, -3250, 1800), -3100, 1750)
+    n_variant = floor_noise(mat, variant_pos, -2950, 1750, 3)
+    half = const(mat, 0.5, -2800, 1650)
+    h = mul(mat, sub(mat, n_variant, half, -2800, 1750), scalar(mat, "VariantGain", 5.0, -2800, 1850), -2650, 1750)
+    h = add(mat, h, scalar(mat, "VariantBias", 0.0, -2650, 1850), -2500, 1750)
+    h = add(mat, h, mul(mat, sub(mat, ao_b_r, ao_a_r, -1900, 1350), scalar(mat, "BlendHeight", 1.2, -1900, 1500), -1750, 1400),
+            -1600, 1600)
+    alpha = saturate(mat, add(mat, mul(mat, h, scalar(mat, "BlendSharpness", 3.0, -1450, 1700), -1450, 1600), half, -1300, 1600),
+                     -1150, 1600)
+
+    # Colour.
+    desat_amount = scalar(mat, "Desaturation", 0.85, -2050, -850)
+    desat_a = node(mat, unreal.MaterialExpressionDesaturation, -2000, -700)
+    wire(base_a, "RGB", desat_a, "")
+    wire(desat_amount, "", desat_a, "Fraction")
+    desat_b = node(mat, unreal.MaterialExpressionDesaturation, -2000, -450)
+    wire(base_b, "RGB", desat_b, "")
+    wire(desat_amount, "", desat_b, "Fraction")
+    tinted_b = mul(mat, desat_b, vector(mat, "VariantTint", (1.06, 1.0, 0.92, 1.0), -2000, -350), -1850, -450)
+    base = lerp(mat, desat_a, tinted_b, alpha, -1700, -600)
+    base = mul(mat, base, vector(mat, "Tint", (1.0, 1.0, 1.0, 1.0), -1700, -750), -1550, -650)
+    one = const(mat, 1.0, -1700, -880)
+    vertex = node(mat, unreal.MaterialExpressionVertexColor, -1700, -500)
+    base = mul(mat, base, lerp(mat, one, vertex, scalar(mat, "VertexColorAmount", 1.0, -1550, -450), -1400, -500), -1250, -650)
+
+    # The same map's brightness sampled MacroScale times larger (as M_DodgeTemplePBR).
+    macro_uv = mul(mat, uv, scalar(mat, "MacroScale", 0.17, -2450, -1000), -2300, -1000)
+    macro = texture(mat, "BaseColorMap", base_tex, -2150, -1100, macro_uv)
+    macro_grey = node(mat, unreal.MaterialExpressionDesaturation, -1950, -1100)
+    wire(macro, "RGB", macro_grey, "")
+    wire(one, "", macro_grey, "Fraction")
+    macro_k = div(mat, mask(mat, macro_grey, "r", -1800, -1100), scalar(mat, "MacroMean", 0.25, -1800, -1000), -1650, -1100)
+    macro_k = lerp(mat, one, macro_k, scalar(mat, "MacroAmount", 0.35, -1650, -1000), -1500, -1100)
+    base = mul(mat, base, macro_k, -1100, -700)
+
+    # Broad drifts: the boulder's colour map, huge, from above (r: warm/cool, g: brightness, b: roughness).
+    xy = mask(mat, world, "rg", -3250, 2100)
+    drift_uv = div(mat, xy, scalar(mat, "TintScale", 2400.0, -3250, 2200), -3100, 2150)
+    drift = texture(mat, "DriftMap", PATTERN, -2950, 2150, drift_uv)
+    drift_uv2 = mul(mat, append(mat, mask(mat, drift_uv, "g", -2950, 2400), mask(mat, drift_uv, "r", -2950, 2480), -2800, 2420),
+                    const(mat, -2.3, -2800, 2520), -2650, 2450)
+    drift2 = texture(mat, "DriftMap", PATTERN, -2500, 2450, drift_uv2)
+    drift_mean = const(mat, 0.25, -2350, 2300)
+
+    def centred(sample, channel, x, y):
+        # (value / mean - 1): about -1..1 round 0.
+        return sub(mat, div(mat, mask(mat, sample, channel, x, y, "RGB"), drift_mean, x + 150, y), one, x + 300, y)
+
+    warm_k = saturate(mat, add(mat, mul(mat, centred(drift, "r", -2350, 2100), const(mat, 1.2, -1900, 2200), -1750, 2100), half,
+                               -1600, 2100), -1450, 2100)
+    tint_mix = lerp(mat, vector(mat, "TintCool", (0.94, 0.98, 1.05, 1.0), -1450, 1950), vector(mat, "TintWarm", (1.06, 1.0, 0.9, 1.0),
+                                                                                              -1450, 2000), warm_k, -1300, 2050)
+    tint_mix = lerp(mat, one, tint_mix, scalar(mat, "TintVariation", 1.0, -1300, 2150), -1150, 2050)
+    bright = add(mat, one, mul(mat, add(mat, centred(drift, "g", -2350, 2300), centred(drift2, "g", -2350, 2500), -1900, 2400),
+                               scalar(mat, "BrightVariation", 0.06, -1900, 2500), -1750, 2400), -1600, 2400)
+    bright = node_clamp(mat, bright, 0.75, 1.25, -1450, 2400)
+    base = mul(mat, base, mul(mat, tint_mix, bright, -1000, 2200), -950, -700)
+
+    # Darker joints.
+    ao_mix = lerp(mat, ao_a_r, ao_b_r, alpha, -1000, 1300)
+    grime = lerp(mat, one, ao_mix, scalar(mat, "JointGrime", 0.3, -1000, 1450), -850, 1350)
+    base = mul(mat, base, grime, -800, -700)
+    lib.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
+
+    # Normal: the turned sample's x and y turned back.
+    nb_r = mask(mat, normal_b, "r", -2050, 350, "RGB")
+    nb_g = mask(mat, normal_b, "g", -2050, 430, "RGB")
+    nb_b = mask(mat, normal_b, "b", -2050, 510, "RGB")
+    nb = append(mat, append(mat, mul(mat, nb_g, const(mat, -1.0, -1900, 470), -1750, 400), nb_r, -1600, 400), nb_b, -1450, 450)
+    normal = lerp(mat, mask(mat, normal_a, "rgb", -2050, 100, "RGB"), nb, alpha, -1300, 200)
+    flat = const3(mat, (0.0, 0.0, 1.0), -1300, 50)
+    normal = lerp(mat, flat, normal, scalar(mat, "NormalStrength", 1.0, -1150, 300), -1000, 150)
+    lib.connect_material_property(normal, "", unreal.MaterialProperty.MP_NORMAL)
+
+    # Roughness: the maps, times RoughnessScale, drifting between RoughLow and RoughHigh.
+    rough = lerp(mat, mask(mat, rough_a, "r", -2050, 650, "RGB"), mask(mat, rough_b, "r", -2050, 900, "RGB"), alpha, -1700, 750)
+    rough = mul(mat, rough, scalar(mat, "RoughnessScale", 1.0, -1700, 850), -1550, 750)
+    rough_k = saturate(mat, add(mat, mul(mat, centred(drift2, "b", -2350, 2700), const(mat, 1.5, -1900, 2800), -1750, 2700), half,
+                                -1600, 2700), -1450, 2700)
+    rough_k = lerp(mat, scalar(mat, "RoughLow", 0.8, -1450, 2800), scalar(mat, "RoughHigh", 1.1, -1450, 2900), rough_k, -1300, 2800)
+    rough = saturate(mat, mul(mat, rough, rough_k, -1150, 800), -1000, 800)
+    lib.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    ao = lerp(mat, one, ao_mix, scalar(mat, "AOAmount", 1.0, -850, 1500), -700, 1450)
+    lib.connect_material_property(ao, "", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+
+    lib.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat)
+    log("made " + mat.get_path_name())
+
+
+# Which to build: DODGE_MATERIALS="CourtFloor,Grime" (environment) or names after the script; all by default.
+BUILDERS = {"Ninja": build_ninja, "Grime": build_grime, "CourtFloor": build_court_floor}
+wanted = [a for a in sys.argv[1:] if not a.endswith(".py")] or \
+    [w for w in os.environ.get("DODGE_MATERIALS", "").split(",") if w] or list(BUILDERS)
+for name in wanted:
+    try:
+        BUILDERS[name]()
+    except Exception as error:
+        log("FAILED %s: %s" % (name, error))
 
 project = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 with open(os.path.join(project, "Saved", "arena_look_materials.txt"), "w") as out:

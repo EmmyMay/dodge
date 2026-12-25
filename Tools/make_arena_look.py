@@ -12,13 +12,18 @@ Plain python3; uses Tools/make_temple.py's mesh and shape helpers and writes int
                         Z = 5); round it a frame of dark granite flags inlaid flush just inside the railing, a stone
                         and bronze medallion at the centre, and outside the railing raised terraces on three sides
                         (two steps of dressed kerb and granite flags) with the open side toward the hall's stairs.
-  Snow_Courtyard        Level 2, world space: the same flush border and medallion (under the snow layer).
+  Snow_Courtyard        Level 2, world space: the same flush border and medallion (under the snow layer); the
+                        medallion's flags have their own slot (Medallion), so the frame can be swept clear alone.
+  Temple_PedestalMaster Level 1's masters' plinth (second look pass): pale granite posts, black lacquer panels in
+                        bright gold frames with a crest, a gold cornice and a broad gold border round the top.
+  Snow_EdgeLamps        Level 2, world space: a lamp head (glowing paper, slot LampPaper) on every other post of the
+                        kerb's rope fence.
 
 The flush inlays sit 0.35 cm above the paving's top (Z 5.9), so nothing rises from the floor: the collision floor
 is untouched and the game spawns the pieces with no collision.
 
-Run:  python3 Tools/make_arena_look.py   then import in a real editor session:
-  UnrealEditor Dodge.uproject -ExecutePythonScript="$PWD/Tools/import_temple.py Temple_Pedestal Temple_PedestalSnow Temple_Courtyard Snow_Courtyard" -unattended -nosplash -nosound -windowed -ResX=640 -ResY=360
+Run:  python3 Tools/make_arena_look.py [piece names]   then import in a real editor session:
+  UnrealEditor Dodge.uproject -ExecutePythonScript="$PWD/Tools/import_temple.py Temple_Pedestal Temple_PedestalSnow Temple_Courtyard Snow_Courtyard Temple_PedestalMaster Snow_EdgeLamps" -unattended -nosplash -nosound -windowed -ResX=640 -ResY=360
 """
 
 import math
@@ -210,6 +215,157 @@ def pedestal_snow():
     return m
 
 
+def face_prism(m, axis, sign, face, centre, radius, proud, segments=16, color=(1, 1, 1)):
+    """A flat round boss standing `proud` off a vertical face at `face` (x or y = sign * face): its front and its rim."""
+    cu, cz = centre
+
+    def at(u, z, d):
+        f = sign * (face + d)
+        return (f, u, z) if axis == "x" else (u, f, z)
+
+    ring = [(cu + radius * math.cos(2 * math.pi * k / segments), cz + radius * math.sin(2 * math.pi * k / segments))
+            for k in range(segments)]
+    out = (sign, 0, 0) if axis == "x" else (0, sign, 0)
+    m.poly([at(u, z, proud) for u, z in ring], outward=out, color=color)
+    for k in range(segments):
+        (u0, z0), (u1, z1) = ring[k], ring[(k + 1) % segments]
+        mid_u, mid_z = (u0 + u1) * 0.5 - cu, (z0 + z1) * 0.5 - cz
+        rim_out = (0, mid_u, mid_z) if axis == "x" else (mid_u, 0, mid_z)
+        m.poly([at(u0, z0, 0.0), at(u1, z1, 0.0), at(u1, z1, proud), at(u0, z0, proud)], outward=rim_out, color=color)
+
+
+def pedestal_master():
+    """Level 1's masters' plinth (Dec 2026, second look pass): the same block and top height as Temple_Pedestal, but
+    built to read from the wide camera: pale granite corner posts and foot, black lacquer panels with bright gold
+    frames and a gold crest on each face, a solid gold cornice, and a lacquer top framed by a broad gold border.
+    The lacquer's bevels carry full-bright vertex colour (its faces half), so its edges catch the light; the
+    material's colour is set to twice the lacquer's albedo to match."""
+    m = T.Mesh("Temple_PedestalMaster")
+    rng = random.Random(17)
+    top = 40.0
+    face_k = 0.5
+
+    # Foot: the granite step, with a gold strip along its top edge.
+    m.mat("PedStone")
+    T.box(m, (-73, -73, -1.5), (73, 73, 6.5), color=tone(rng, 1.08), bevel=2.0, bottom=False, bevel_shade=0.6)
+    m.mat("MasterGold")
+    for s in (-1, 1):
+        T.box(m, (-73.4, min(s * 72.6, s * 73.4), 4.8), (73.4, max(s * 72.6, s * 73.4), 6.7), bottom=True)
+        T.box(m, (min(s * 72.6, s * 73.4), -73.4, 4.8), (max(s * 72.6, s * 73.4), 73.4, 6.7), bottom=True)
+    # The die: black lacquer, sunk between pale corner posts and rails.
+    m.mat("MasterLacquer")
+    T.box(m, (-63, -63, 6.5), (63, 63, 27.5), color=(face_k,) * 3, bottom=False)
+    m.mat("PedStone")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            lo = (min(sx * 51, sx * 66), min(sy * 51, sy * 66), 6.5)
+            hi = (max(sx * 51, sx * 66), max(sy * 51, sy * 66), 27.5)
+            T.box(m, lo, hi, color=tone(rng, 1.1), bevel=1.2, bottom=False, bevel_shade=0.7)
+    for z0, z1 in ((6.5, 9.0), (25.0, 27.5)):
+        for s in (-1, 1):
+            T.box(m, (-51, min(s * 63, s * 65.5), z0), (51, max(s * 63, s * 65.5), z1), color=tone(rng, 1.1), bevel=0.8, bottom=False)
+            T.box(m, (min(s * 63, s * 65.5), -51, z0), (max(s * 63, s * 65.5), 51, z1), color=tone(rng, 1.1), bevel=0.8, bottom=False)
+    # Gold: a broad frame inside each panel, a crest (a gold boss with a lacquer ring and a gold centre) in its middle,
+    # and short bars either side of the crest.
+    for axis in ("x", "y"):
+        for sign in (-1, 1):
+            m.mat("MasterGold")
+            strips = [(-47.0, 47.0, 21.6, 23.6), (-47.0, 47.0, 10.9, 12.9), (-47.0, -45.0, 10.9, 23.6), (45.0, 47.0, 10.9, 23.6)]
+            for a0, a1, z0, z1 in strips:
+                f0, f1 = sorted((sign * 63.0, sign * 63.9))
+                if axis == "x":
+                    T.box(m, (f0, a0, z0), (f1, a1, z1), bottom=False)
+                else:
+                    T.box(m, (a0, f0, z0), (a1, f1, z1), bottom=False)
+            face_prism(m, axis, sign, 63.0, (0.0, 17.25), 5.6, 1.0, segments=20)
+            for a0, a1 in ((-38.0, -11.0), (11.0, 38.0)):
+                f0, f1 = sorted((sign * 63.0, sign * 63.6))
+                if axis == "x":
+                    T.box(m, (f0, a0, 16.5), (f1, a1, 18.0), bottom=False)
+                else:
+                    T.box(m, (a0, f0, 16.5), (a1, f1, 18.0), bottom=False)
+            m.mat("MasterLacquer")
+            face_prism(m, axis, sign, 64.0, (0.0, 17.25), 3.6, 0.15, segments=20, color=(face_k,) * 3)
+            m.mat("MasterGold")
+            face_prism(m, axis, sign, 64.15, (0.0, 17.25), 1.6, 0.25, segments=12)
+    # The cornice in solid gold, the warning band, the lacquered top.
+    m.mat("MasterGold")
+    T.box(m, (-71, -71, 27.5), (71, 71, 31.5), bevel=1.2, bottom=True, bevel_shade=0.8)
+    m.mat("Band")
+    T.box(m, (-66.5, -66.5, 31.5), (66.5, 66.5, 34.0), bottom=False)
+    m.mat("MasterLacquer")
+    T.box(m, (-70, -70, 34.0), (70, 70, top), color=(face_k,) * 3, bevel=1.4, bottom=True, bevel_shade=1.0 / face_k)
+    # The top, as the wide camera sees it: a broad gold border, a fine gold line inside it, gold corner plates with a
+    # lacquer diamond, and gold piping down the top's edges.
+    m.mat("MasterGold")
+    for s in (-1, 1):
+        T.box(m, (-70.3, min(s * 62.0, s * 70.3), top), (70.3, max(s * 62.0, s * 70.3), top + 0.2), bottom=False)
+        T.box(m, (min(s * 62.0, s * 70.3), -62.0, top), (max(s * 62.0, s * 70.3), 62.0, top + 0.2), bottom=False)
+        T.box(m, (-54.0, min(s * 52.6, s * 54.0), top), (54.0, max(s * 52.6, s * 54.0), top + 0.15), bottom=False)
+        T.box(m, (min(s * 52.6, s * 54.0), -52.6, top), (max(s * 52.6, s * 54.0), 52.6, top + 0.15), bottom=False)
+        T.box(m, (-70.4, min(s * 69.6, s * 70.4), 34.0), (70.4, max(s * 69.6, s * 70.4), 35.2), bottom=True)
+        T.box(m, (min(s * 69.6, s * 70.4), -70.4, 34.0), (max(s * 69.6, s * 70.4), 70.4, 35.2), bottom=True)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            T.box(m, (min(sx * 54, sx * 70.5), min(sy * 54, sy * 70.5), top), (max(sx * 54, sx * 70.5), max(sy * 54, sy * 70.5), top + 0.4),
+                  bevel=0.2, bottom=False)
+            T.box(m, (min(sx * 70.0, sx * 70.8), min(sy * 56, sy * 70.8), 33.6), (max(sx * 70.0, sx * 70.8), max(sy * 56, sy * 70.8), top + 0.3),
+                  bevel=0.2, bottom=True)
+            T.box(m, (min(sx * 56, sx * 70.8), min(sy * 70.0, sy * 70.8), 33.6), (max(sx * 56, sx * 70.8), max(sy * 70.0, sy * 70.8), top + 0.3),
+                  bevel=0.2, bottom=True)
+    m.mat("MasterLacquer")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            c = (sx * 62.25, sy * 62.25, top + 0.4)
+            T.chamfer_box(m, (c[0], c[1], c[2] + 0.1), (3.2, 3.2, 0.12), 0.0, yaw=math.radians(45), color=(face_k,) * 3)
+    return m
+
+
+# ------------------------------------------------------------------------------------------------ level 2's edge
+
+def snow_edge_lamps():
+    """Level 2, world space: a lamp head on every other post of the kerb's rope fence (Tools/make_snow.py kerb()),
+    so a dotted line of warm light frames the play area at night. Each: a stone plate over the post's cap, four
+    slender corner pillars round glowing paper (slot LampPaper) and a hipped stone roof the snow settles on (slot
+    Kerb, as the posts). No collision: the posts stand outside the play area's walls."""
+    import make_snow as S
+    m = T.Mesh("Snow_EdgeLamps")
+    rng = random.Random(53)
+    kerb_top = S.FLOOR + 24.0
+    post_top = kerb_top + 78.0
+    mid = (S.HALF + S.KERB_OUT) * 0.5
+    spacing = 2 * mid / 10.0
+    for side in range(4):
+        horizontal = side >= 2
+        sign = 1 if side in (0, 2) else -1
+        for i in (1, 3, 5, 7, 9):
+            p = -mid + spacing * i
+            if side == 0 and abs(p) <= S.GATE_HALF + 80:
+                continue
+            cx, cy = (p, sign * mid) if horizontal else (sign * mid, p)
+            z = post_top
+            k = 1.35  # the lamp's size against the post (1: a 29 cm head on the 22 cm post); bigger reads from the game camera
+            m.mat("Kerb")
+            T.chamfer_box(m, (cx, cy, z + 2.75 * k), (14.5 * k, 14.5 * k, 1.75 * k), 1.0, color=T.stone_tone(rng), bevel_shade=0.7, bottom=True)
+            for sx in (-1, 1):
+                for sy in (-1, 1):
+                    T.box(m, (cx + min(sx * 6.2, sx * 8.6) * k, cy + min(sy * 6.2, sy * 8.6) * k, z + 4.5 * k),
+                          (cx + max(sx * 6.2, sx * 8.6) * k, cy + max(sy * 6.2, sy * 8.6) * k, z + 19.5 * k), color=T.stone_tone(rng), bottom=False)
+            m.mat("LampPaper")
+            T.box(m, (cx - 7.0 * k, cy - 7.0 * k, z + 4.5 * k), (cx + 7.0 * k, cy + 7.0 * k, z + 19.5 * k), bottom=False)
+            m.mat("Kerb")
+            T.chamfer_box(m, (cx, cy, z + 20.75 * k), (15.5 * k, 15.5 * k, 1.25 * k), 0.8, color=T.stone_tone(rng), bevel_shade=0.7, bottom=True)
+            r = 15.5 * k
+            pts = [(cx - r, cy - r, z + 22.0 * k), (cx + r, cy - r, z + 22.0 * k), (cx + r, cy + r, z + 22.0 * k), (cx - r, cy + r, z + 22.0 * k)]
+            apex = (cx, cy, z + 29.0 * k)
+            col = T.stone_tone(rng)
+            for q in range(4):
+                tri = [pts[q], pts[(q + 1) % 4], apex]
+                m.poly(tri, outward=T.sub(T.centroid(tri), (cx, cy, z + 19.0 * k)), color=col)
+            T.chamfer_box(m, (cx, cy, z + 30.5 * k), (2.2 * k, 2.2 * k, 2.0 * k), 0.6, color=col, bottom=False)
+    return m
+
+
 # ------------------------------------------------------------------------------------------------ the court
 
 def ring_segment_slab(m, r0, r1, a0, a1, z0, z1, col, steps=3):
@@ -241,8 +397,10 @@ def flat_disc(m, r, z, segments=48, color=(1, 1, 1)):
     m.poly(pts, outward=(0, 0, 1), color=color)
 
 
-def inlays(m, rng, border_slot, joint_slot, inlay_slot, wear):
-    """The flush frame of dark flags just inside the railing, and the medallion at the centre."""
+def inlays(m, rng, border_slot, joint_slot, inlay_slot, wear, medallion_slot=None):
+    """The flush frame of dark flags just inside the railing, and the medallion at the centre (its flags in
+    medallion_slot, or the frame's slot)."""
+    medallion_slot = medallion_slot or border_slot
     inner, outer = HALF - 92.0, HALF - 2.0
     joint = 1.6
     # Joints under the frame: a dark strip the flags sit on, showing between them.
@@ -282,7 +440,7 @@ def inlays(m, rng, border_slot, joint_slot, inlay_slot, wear):
     r0, r1 = 372.0, 432.0
     m.mat(joint_slot)
     flat_ring(m, r0 - 1, r1 + 1, INLAY_TOP - 0.2, segments=96)
-    m.mat(border_slot)
+    m.mat(medallion_slot)
     count = 24
     for k in range(count):
         a0 = 2 * math.pi * k / count + 0.004
@@ -302,7 +460,7 @@ def inlays(m, rng, border_slot, joint_slot, inlay_slot, wear):
                (c[0] - along[0] * d, c[1] - along[1] * d, INLAY_TOP + 0.08), (c[0] - side[0] * w, c[1] - side[1] * w, INLAY_TOP + 0.08)]
         m.poly(pts, outward=(0, 0, 1))
     flat_ring(m, 58.0, 61.0, INLAY_TOP + 0.05, segments=48)
-    m.mat(border_slot)
+    m.mat(medallion_slot)
     flat_disc(m, 52.0, INLAY_TOP, color=tone(rng, 0.85))
 
 
@@ -428,13 +586,20 @@ def courtyard():
 def snow_courtyard():
     m = T.Mesh("Snow_Courtyard")
     rng = random.Random(43)
-    inlays(m, rng, "Border", "Joint", "Bronze", lambda col, x, y: col)
+    inlays(m, rng, "Border", "Joint", "Bronze", lambda col, x, y: col, medallion_slot="Medallion")
     return m
 
 
+PIECES = {
+    "Temple_Pedestal": pedestal, "Temple_PedestalSnow": pedestal_snow, "Temple_Courtyard": courtyard,
+    "Snow_Courtyard": snow_courtyard, "Temple_PedestalMaster": pedestal_master, "Snow_EdgeLamps": snow_edge_lamps,
+}
+
+
 def main():
-    for piece in (pedestal(), pedestal_snow(), courtyard(), snow_courtyard()):
-        piece.write()
+    # Names on the command line build only those pieces (all of them by default).
+    for name in (sys.argv[1:] or list(PIECES)):
+        PIECES[name]().write()
 
 
 if __name__ == "__main__":

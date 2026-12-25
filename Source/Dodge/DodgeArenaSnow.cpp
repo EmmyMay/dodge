@@ -123,6 +123,10 @@ namespace
 		{ .Slot = TEXT("Border"), .Color = FLinearColor(0.42f, 0.46f, 0.56f), .Roughness = 0.6f, .Mottle = 0.2f, .MottleScale = 300.f,
 			.Maps = SnowStoneMaps, .UVScale = 0.85f, .Desaturation = 0.8f, .Macro = 0.3f, .VertexColor = 1.f, .SnowSlope = 0.35f,
 			.SnowNoise = 0.85f, .SnowNoiseScale = 110.f, .SnowThreshold = 0.5f, .SnowContrast = 4.f, .SnowCavity = 0.4f, .SnowSparkle = 1.f },
+		// The medallion's flags (their own slot since the second look pass), as the frame's were: stone in patches.
+		{ .Slot = TEXT("Medallion"), .Color = FLinearColor(0.42f, 0.46f, 0.56f), .Roughness = 0.6f, .Mottle = 0.2f, .MottleScale = 300.f,
+			.Maps = SnowStoneMaps, .UVScale = 0.85f, .Desaturation = 0.8f, .Macro = 0.3f, .VertexColor = 1.f, .SnowSlope = 0.35f,
+			.SnowNoise = 0.85f, .SnowNoiseScale = 110.f, .SnowThreshold = 0.5f, .SnowContrast = 4.f, .SnowCavity = 0.4f, .SnowSparkle = 1.f },
 		{ .Slot = TEXT("Rope"), .Color = FLinearColor(0.3f, 0.24f, 0.12f), .Roughness = 0.92f, .Mottle = 0.2f, .MottleScale = 10.f,
 			.Snow = 0.8f, .SnowSlope = 0.55f, .SnowNoiseScale = 40.f, .SnowThreshold = 0.45f },
 		{ .Slot = TEXT("Paper"), .Color = FLinearColor(0.8f, 0.8f, 0.78f), .Roughness = 0.9f, .Snow = 0.f },
@@ -195,6 +199,22 @@ namespace
 		{ .Slot = TEXT("Embankment"), .Color = FLinearColor(1.08f, 1.1f, 1.16f), .Roughness = 0.75f, .Maps = SnowEmbankmentMaps,
 			.Desaturation = 0.25f, .SnowSlope = 0.55f, .SnowNoise = 0.4f, .SnowNoiseScale = 120.f, .SnowThreshold = 0.35f, .SnowContrast = 3.f,
 			.SnowDetail = 0.5f },
+	};
+
+	// The second look pass (DodgeArenaLook::IsSecondPass): the play area's edge made to read from the game camera
+	// instead of white on white. The flush frame of flags just inside the kerb is swept: dark, damp stone with snow
+	// left only in its joints and pits and a few wind-blown patches; the kerb's top is mostly bare dark stone (the
+	// banked drift outside still rises over its outer edge); and a lamp glows on every other fence post
+	// (Snow_EdgeLamps). These replace SnowSurfaces' entries of the same slot.
+	const FSnowSurface SnowEdgeSurfaces[] = {
+		{ .Slot = TEXT("Border"), .Color = FLinearColor(2.4f, 2.6f, 3.f), .Roughness = 0.7f, .Mottle = 0.22f, .MottleScale = 260.f,
+			.Maps = SnowStoneMaps, .UVScale = 0.85f, .Desaturation = 0.8f, .Macro = 0.3f, .VertexColor = 1.f, .Snow = 0.22f,
+			.SnowSlope = 0.35f, .SnowNoise = 1.f, .SnowNoiseScale = 140.f, .SnowThreshold = 0.45f, .SnowContrast = 5.f, .SnowCavity = 1.f,
+			.SnowSparkle = 1.f },
+		{ .Slot = TEXT("Kerb"), .Color = FLinearColor(2.f, 2.15f, 2.45f), .Roughness = 0.8f, .Maps = SnowStoneMaps, .UVScale = 0.9f,
+			.Desaturation = 0.72f, .Macro = 0.3f, .VertexColor = 1.f, .Snow = 0.5f, .SnowSlope = 0.5f, .SnowNoise = 0.9f,
+			.SnowNoiseScale = 90.f, .SnowThreshold = 0.55f, .SnowContrast = 4.f, .SnowCavity = 0.4f },
+		{ .Slot = TEXT("LampPaper"), .Color = FLinearColor(1.f, 0.6f, 0.28f), .Roughness = 0.9f, .Glow = 25.f, .Snow = 0.f, .bCastShadow = false },
 	};
 
 	// Where things stand (match Tools/make_snow.py).
@@ -306,11 +326,26 @@ void ADodgeGameMode::BuildSnowArena()
 	};
 
 	TMap<FName, UMaterialInstanceDynamic*> Surfaces;
+	const bool bSecondLook = DodgeArenaLook::IsSecondPass();
 	auto SurfaceFor = [&](FName Slot, bool& bCastShadow) -> UMaterialInterface*
 	{
 		bCastShadow = true;
+		// The second look pass's entries first, then the table.
+		TArray<const FSnowSurface*, TInlineAllocator<64>> Candidates;
+		if (bSecondLook)
+		{
+			for (const FSnowSurface& Surface : SnowEdgeSurfaces)
+			{
+				Candidates.Add(&Surface);
+			}
+		}
 		for (const FSnowSurface& Surface : SnowSurfaces)
 		{
+			Candidates.Add(&Surface);
+		}
+		for (const FSnowSurface* SurfacePtr : Candidates)
+		{
+			const FSnowSurface& Surface = *SurfacePtr;
 			if (Slot != FName(Surface.Slot))
 			{
 				continue;
@@ -453,6 +488,11 @@ void ADodgeGameMode::BuildSnowArena()
 	if (DodgeArenaLook::IsEnabled())
 	{
 		SpawnPiece(SnowLevelMesh(TEXT("/Game/Dodge/Temple/Snow_Courtyard.Snow_Courtyard")), FTransform(FVector(0.f, 0.f, -0.2f)), NAME_None);
+	}
+	// Lamps on the fence posts round the play area (second look pass; Tools/make_arena_look.py).
+	if (bSecondLook)
+	{
+		SpawnPiece(SnowLevelMesh(TEXT("/Game/Dodge/Temple/Snow_EdgeLamps.Snow_EdgeLamps")), FTransform::Identity, NAME_None);
 	}
 	BuildIcePatches(IceMaterial);
 	// Mist in the valleys, moonlit.
@@ -1268,7 +1308,12 @@ void ADodgeGameMode::UpdateArenaTour(float RealDeltaSeconds)
 		// Close on the throwers: two pedestals ahead, then the far corner from low down, HUD off.
 		{ 27.2f, 4 }, { 27.3f, 8, 0.f, 0.f, 0.f, 900.f, 150.f }, { 27.35f, 2, -10.f, 30.f, 380.f }, { 28.2f, 1 },
 		{ 28.3f, 8, 0.f, 0.f, 0.f, 150.f, 900.f }, { 28.35f, 2, -10.f, 60.f, 380.f }, { 29.2f, 1 },
-		{ 29.4f, 6 },
+		// The game camera near the edges, HUD on: the far corner by a master's plinth, the near corner, a side.
+		{ 29.3f, 5 },
+		{ 29.35f, 8, 0.f, 0.f, 0.f, 1000.f, 950.f }, { 29.4f, 2, -40.f, 0.f, 1250.f }, { 30.4f, 1 },
+		{ 30.5f, 8, 0.f, 0.f, 0.f, -950.f, -1000.f }, { 31.5f, 1 },
+		{ 31.6f, 8, 0.f, 0.f, 0.f, 200.f, -1150.f }, { 32.6f, 1 },
+		{ 32.8f, 6 },
 	};
 	// -DodgeTourNoShots: the same tour without screenshots (for timing frames).
 	static const bool bNoShots = FParse::Param(FCommandLine::Get(), TEXT("DodgeTourNoShots"));

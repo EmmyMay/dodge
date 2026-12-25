@@ -26,7 +26,7 @@ namespace
 	constexpr float TopLine = 34.f;
 
 	// ---- The setup page's rows ----
-	enum class EPracticeRow : uint8 { Level, Throwing, Shuriken, Kunai, Skimmer, Fuma, Rate, Ninjas, Icicles, Speed, NoDamage, Focus, Meter, Start };
+	enum class EPracticeRow : uint8 { Level, Throwing, Shuriken, Kunai, Skimmer, Fuma, Rate, Ninjas, Icicles, Powers, DropRate, Speed, NoDamage, Focus, Meter, Start };
 	enum class EPracticeKind : uint8 { Choice, Toggle, Action };
 	struct FPracticeRowInfo
 	{
@@ -45,6 +45,8 @@ namespace
 		{ EPracticeRow::Rate, EPracticeKind::Choice, TEXT(""), TEXT("THROW RATE") },
 		{ EPracticeRow::Ninjas, EPracticeKind::Choice, TEXT(""), TEXT("NINJAS THROWING") },
 		{ EPracticeRow::Icicles, EPracticeKind::Toggle, TEXT(""), TEXT("ICICLES") },
+		{ EPracticeRow::Powers, EPracticeKind::Choice, TEXT("POWER-UPS"), TEXT("HOW THEY COME") },
+		{ EPracticeRow::DropRate, EPracticeKind::Choice, TEXT(""), TEXT("DROP RATE") },
 		{ EPracticeRow::Speed, EPracticeKind::Choice, TEXT("TRAINING AIDS"), TEXT("GAME SPEED") },
 		{ EPracticeRow::NoDamage, EPracticeKind::Toggle, TEXT(""), TEXT("NO DAMAGE") },
 		{ EPracticeRow::Focus, EPracticeKind::Toggle, TEXT(""), TEXT("UNLIMITED FOCUS") },
@@ -52,6 +54,19 @@ namespace
 		{ EPracticeRow::Start, EPracticeKind::Action, TEXT(""), TEXT("START PRACTICE") },
 	};
 	constexpr int32 PracticeRowCount = UE_ARRAY_COUNT(PracticeRows);
+
+	/** Where a row is in the list (the pause menu's quick power-up items change the same options). */
+	int32 PracticeRowIndex(EPracticeRow Row)
+	{
+		for (int32 Index = 0; Index < PracticeRowCount; ++Index)
+		{
+			if (PracticeRows[Index].Row == Row)
+			{
+				return Index;
+			}
+		}
+		return INDEX_NONE;
+	}
 
 	/** The weapon a row stands for, or false. */
 	bool RowWeapon(EPracticeRow Row, EDodgeProjectileType& Out)
@@ -83,10 +98,16 @@ namespace
 		}
 	}
 
-	/** Icicles only fall on level 2. */
+	/** Icicles only fall on level 2; the drop rate means nothing while nothing drops. */
 	bool RowDisabled(const FDodgePracticeOptions& Options, EPracticeRow Row)
 	{
-		return Row == EPracticeRow::Icicles && Options.Level != 2;
+		return (Row == EPracticeRow::Icicles && Options.Level != 2) || (Row == EPracticeRow::DropRate && !Options.DropsOn());
+	}
+
+	/** What a disabled row shows instead of its value. */
+	const TCHAR* DisabledText(EPracticeRow Row)
+	{
+		return Row == EPracticeRow::DropRate ? TEXT("NOTHING DROPS") : TEXT("LEVEL 2 ONLY");
 	}
 
 	void ChoiceState(const FDodgePracticeOptions& Options, EPracticeRow Row, int32& OutIndex, int32& OutCount)
@@ -97,6 +118,8 @@ namespace
 		case EPracticeRow::Rate: OutIndex = Options.Rate; OutCount = FDodgePracticeOptions::RateCount; break;
 		case EPracticeRow::Ninjas: OutIndex = Options.Ninjas; OutCount = FDodgePracticeOptions::NinjaChoiceCount; break;
 		case EPracticeRow::Speed: OutIndex = Options.Speed; OutCount = FDodgePracticeOptions::SpeedCount; break;
+		case EPracticeRow::Powers: OutIndex = Options.PowerMode; OutCount = FDodgePracticeOptions::PowerModeCount; break;
+		case EPracticeRow::DropRate: OutIndex = Options.DropRate; OutCount = FDodgePracticeOptions::DropRateCount; break;
 		default: OutIndex = 0; OutCount = 1; break;
 		}
 	}
@@ -114,6 +137,8 @@ namespace
 		case EPracticeRow::Ninjas:
 			return Options.GetNinjaCount() >= 8 ? FString(TEXT("ALL 8")) : FString::FromInt(Options.GetNinjaCount());
 		case EPracticeRow::Speed: return FDodgePracticeOptions::GetSpeedName(Options.Speed);
+		case EPracticeRow::Powers: return FDodgePracticeOptions::GetPowerModeName(Options.PowerMode);
+		case EPracticeRow::DropRate: return FDodgePracticeOptions::GetDropRateName(Options.DropRate);
 		default:
 		{
 			FDodgePracticeOptions Copy = Options;
@@ -146,6 +171,27 @@ namespace
 		case EPracticeRow::Ninjas: return TEXT("How many of the eight throw. Fewer means you always know where it comes from.");
 		case EPracticeRow::Icicles: return Options.Level == 2 ? TEXT("Icicles break off the cliffs: step out of the glowing ring before they land.")
 			: TEXT("Only the frozen pass has icicles: pick level 2 to practise them.");
+		case EPracticeRow::Powers:
+			switch (Options.PowerMode)
+			{
+			case 0: return TEXT("No power-ups at all: nothing drops, and the practice menu gives none.");
+			case 1: return TEXT("Power-ups drop onto the floor by themselves, as in a real round: run to them. The practice menu gives none.");
+			case 2: return TEXT("Nothing drops: pick any power-up from the practice menu (GIVE POWER-UP) whenever you like.");
+			default: return TEXT("Power-ups drop onto the floor as in a real round, and the practice menu gives any one on demand. Pick which ones drop on the GIVE POWER-UP page.");
+			}
+		case EPracticeRow::DropRate:
+			if (!Options.DropsOn())
+			{
+				return TEXT("Set POWER-UPS to DROP IN or BOTH to have them drop.");
+			}
+			switch (Options.DropRate)
+			{
+			case 0: return TEXT("A quarter of a real round's rate: one every 32 to 48 seconds.");
+			case 1: return TEXT("Half a real round's rate: one every 16 to 24 seconds.");
+			case 3: return TEXT("Twice a real round's rate: one every 4 to 6 seconds, up to two on the floor at once.");
+			case 4: return TEXT("Four times a real round's rate: one every 2 to 3 seconds, up to three on the floor at once.");
+			default: return TEXT("A real round's rate: one every 8 to 12 seconds, one at a time.");
+			}
 		case EPracticeRow::Speed: return TEXT("Slow the whole game down, James too, to learn the timing. Back to 100% to test it.");
 		case EPracticeRow::NoDamage: return TEXT("A hit only makes you flinch: no life lost, no stagger, the move goes on. With damage on, practice still never ends: lose every life and the hearts fill again.");
 		case EPracticeRow::Focus: return TEXT("The Focus meter never drains: hold Focus as long as you like.");
@@ -257,10 +303,23 @@ namespace
 		return FString::Join(Parts, TEXT("  \u00B7  "));
 	}
 
-	/** "50% SPEED · NO DAMAGE · UNLIMITED FOCUS" (empty with no aids on). */
+	/** The power-ups when not the usual (both, at a real round's rate): "NO POWER-UPS", "DROPS 2X", "POWER-UPS ON DEMAND". */
+	FString PowerSummary(const FDodgePracticeOptions& Options)
+	{
+		switch (Options.PowerMode)
+		{
+		case 0: return TEXT("NO POWER-UPS");
+		case 1: return FString::Printf(TEXT("DROPS ONLY %s"), FDodgePracticeOptions::GetDropRateName(Options.DropRate));
+		case 2: return TEXT("POWER-UPS ON DEMAND");
+		default: return Options.DropRate == 2 ? FString() : FString::Printf(TEXT("DROPS %s"), FDodgePracticeOptions::GetDropRateName(Options.DropRate));
+		}
+	}
+
+	/** "50% SPEED · NO DAMAGE · UNLIMITED FOCUS · DROPS 2X" (empty with no aids on). */
 	FString AidSummary(const FDodgePracticeOptions& Options)
 	{
 		TArray<FString> Parts;
+		if (const FString Powers = PowerSummary(Options); !Powers.IsEmpty()) { Parts.Add(Powers); }
 		if (Options.Speed > 0) { Parts.Add(FString::Printf(TEXT("%s SPEED"), FDodgePracticeOptions::GetSpeedName(Options.Speed))); }
 		if (Options.bNoDamage) { Parts.Add(TEXT("NO DAMAGE")); }
 		if (Options.bUnlimitedFocus) { Parts.Add(TEXT("UNLIMITED FOCUS")); }
@@ -268,7 +327,7 @@ namespace
 	}
 
 	/** The practice pause menu's items. */
-	enum class EPracticePauseItem : uint8 { Resume, Throwing, Options, Powers, Drills, Settings, RealRound, Title, Count };
+	enum class EPracticePauseItem : uint8 { Resume, Throwing, PowerMode, DropRate, Options, Powers, Drills, Settings, RealRound, Title, Count };
 
 	/** The level a real round from practice would be: the practice level, or the highest the profile has open. */
 	int32 RealRoundLevel(const ADodgeGameMode* GameMode)
@@ -340,6 +399,12 @@ bool ADodgeHUD::HandlePracticeInput(const FDodgeMenuInput& Input)
 		const int32 Count = static_cast<int32>(EPracticePauseItem::Count);
 		if (Input.bUp) { PracticePauseIndex = (PracticePauseIndex + Count - 1) % Count; PlayUISound(false); }
 		if (Input.bDown) { PracticePauseIndex = (PracticePauseIndex + 1) % Count; PlayUISound(false); }
+		// The power-up items step with left and right too, as on the setup page.
+		const EPracticePauseItem Item = static_cast<EPracticePauseItem>(PracticePauseIndex);
+		if ((Input.bLeft || Input.bRight) && (Item == EPracticePauseItem::PowerMode || Item == EPracticePauseItem::DropRate))
+		{
+			ChangePracticeOption(PracticeRowIndex(Item == EPracticePauseItem::PowerMode ? EPracticeRow::Powers : EPracticeRow::DropRate), Input.bLeft ? -1 : 1, false);
+		}
 		if (Input.bStart || Input.bBack) { ActivatePracticePauseItem(0); }
 		else if (Input.bConfirm) { ActivatePracticePauseItem(PracticePauseIndex); }
 		return true;
@@ -353,6 +418,7 @@ bool ADodgeHUD::HandlePracticeInput(const FDodgeMenuInput& Input)
 		if (Input.bRight) { PracticePowerIndex = (PracticePowerIndex + 1) % Count; PlayUISound(false); }
 		if (Input.bUp) { PracticePowerIndex = (PracticePowerIndex - Columns + Count) % Count; PlayUISound(false); }
 		if (Input.bDown) { PracticePowerIndex = (PracticePowerIndex + Columns) % Count; PlayUISound(false); }
+		if (Input.bAlt1) { TogglePracticeDrop(PracticePowerIndex); }
 		if (Input.bConfirm) { GivePracticePower(PracticePowerIndex); }
 		else if (Input.bBack || Input.bStart) { CloseScreen(); PlayUISound(false); }
 		return true;
@@ -401,6 +467,25 @@ void ADodgeHUD::ChangePracticeOption(int32 RowIndex, int32 Delta, bool bWrap)
 	case EPracticeRow::Rate: { const int32 Was = Options.Rate; Options.Rate = Step(Options.Rate, FDodgePracticeOptions::RateCount); bChanged = Was != Options.Rate; break; }
 	case EPracticeRow::Ninjas: { const int32 Was = Options.Ninjas; Options.Ninjas = Step(Options.Ninjas, FDodgePracticeOptions::NinjaChoiceCount); bChanged = Was != Options.Ninjas; break; }
 	case EPracticeRow::Speed: { const int32 Was = Options.Speed; Options.Speed = Step(Options.Speed, FDodgePracticeOptions::SpeedCount); bChanged = Was != Options.Speed; break; }
+	case EPracticeRow::Powers:
+	{
+		const int32 Was = Options.PowerMode;
+		Options.PowerMode = Step(Options.PowerMode, FDodgePracticeOptions::PowerModeCount);
+		bChanged = Was != Options.PowerMode;
+		break;
+	}
+	case EPracticeRow::DropRate:
+	{
+		if (RowDisabled(Options, Row))
+		{
+			Refuse();
+			return;
+		}
+		const int32 Was = Options.DropRate;
+		Options.DropRate = Step(Options.DropRate, FDodgePracticeOptions::DropRateCount);
+		bChanged = Was != Options.DropRate;
+		break;
+	}
 	case EPracticeRow::Start: return;
 	default:
 	{
@@ -444,6 +529,9 @@ TArray<FString> ADodgeHUD::GetPracticePauseItems(const ADodgeGameMode* GameMode)
 	return {
 		TEXT("RESUME"),
 		bThrowing ? TEXT("STOP THROWING") : TEXT("START THROWING"),
+		FString::Printf(TEXT("POWER-UPS: %s"), FDodgePracticeOptions::GetPowerModeName(DodgePractice::Options().PowerMode)),
+		DodgePractice::Options().DropsOn() ? FString::Printf(TEXT("DROP RATE: %s"), FDodgePracticeOptions::GetDropRateName(DodgePractice::Options().DropRate))
+			: FString(TEXT("DROP RATE: NOTHING DROPS")),
 		TEXT("PRACTICE OPTIONS"),
 		TEXT("GIVE POWER-UP"),
 		TEXT("MOVE DRILLS"),
@@ -462,6 +550,9 @@ void ADodgeHUD::ActivatePracticePauseItem(int32 Index)
 	{
 	case EPracticePauseItem::Resume: if (Controller) { Controller->ResumeGame(); } break;
 	case EPracticePauseItem::Throwing: if (GameMode) { GameMode->TogglePracticeThrowing(); } MenuFocusTime = UINow(); break;
+	// The quick power-up items cycle on a press or click (left and right step them too).
+	case EPracticePauseItem::PowerMode: ChangePracticeOption(PracticeRowIndex(EPracticeRow::Powers), 1, true); break;
+	case EPracticePauseItem::DropRate: ChangePracticeOption(PracticeRowIndex(EPracticeRow::DropRate), 1, true); break;
 	case EPracticePauseItem::Options: OpenScreen(EDodgeScreen::PracticeSetup); PracticeIndex = PracticeRowCount - 1; break;
 	case EPracticePauseItem::Powers: OpenScreen(EDodgeScreen::PracticePowers); break;
 	case EPracticePauseItem::Drills: OpenScreen(EDodgeScreen::PracticeDrills); break;
@@ -476,7 +567,8 @@ void ADodgeHUD::GivePracticePower(int32 Index)
 {
 	ADodgeGameMode* GameMode = GetDodgeGameMode();
 	const EDodgePower Power = static_cast<EDodgePower>(FMath::Clamp(Index, 0, static_cast<int32>(EDodgePower::Count) - 1));
-	if (!GameMode || !GameMode->CanGivePracticePower(Power))
+	bPracticeRefusedDrop = false;
+	if (!GameMode || !GameMode->CanGivePracticePower(Power) || !DodgePractice::Options().OnDemandOn())
 	{
 		PracticeRefuseTime = UINow();
 		PlayUISound(false);
@@ -489,6 +581,24 @@ void ADodgeHUD::GivePracticePower(int32 Index)
 		Controller->ResumeGame();
 	}
 	GameMode->GivePracticePower(Power);
+}
+
+void ADodgeHUD::TogglePracticeDrop(int32 Index)
+{
+	bPracticeRefusedDrop = true;
+	FDodgePracticeOptions& Options = DodgePractice::Options();
+	const EDodgePower Power = static_cast<EDodgePower>(FMath::Clamp(Index, 0, static_cast<int32>(EDodgePower::Count) - 1));
+	const bool bNow = !Options.AllowsDrop(Power);
+	if (!bNow && Options.CountDrops() <= 1)
+	{
+		PracticeRefuseTime = UINow(); // One stays on (set POWER-UPS to ON DEMAND or NONE for no drops).
+		PlayUISound(false);
+		return;
+	}
+	Options.SetDrop(Power, bNow);
+	PracticeRefuseTime = -100.0;
+	MenuFocusTime = UINow();
+	PlayUISound(true);
 }
 
 bool ADodgeHUD::HandlePracticeClick(const FMouseHit* Hit, const FVector2D& Pos)
@@ -524,6 +634,11 @@ bool ADodgeHUD::HandlePracticeClick(const FMouseHit* Hit, const FVector2D& Pos)
 		ChangePracticeOption(HitIndex, Part, true);
 		return true;
 	}
+	if (Screen == EDodgeScreen::PracticePowers && Part != 0)
+	{
+		TogglePracticeDrop(HitIndex); // The card's DROPS tag.
+		return true;
+	}
 	Input.bConfirm = true;
 	HandlePracticeInput(Input);
 	return true;
@@ -556,9 +671,15 @@ FString ADodgeHUD::ShowcasePracticeMouseTest()
 	Click(static_cast<int32>(EPracticeRow::Kunai), 0);
 	const bool bKunaiMid = DodgePractice::Options().bKunai;
 	Click(static_cast<int32>(EPracticeRow::Kunai), 0);
+	// The drop rate's chevrons (25 Dec 2026): one step down, then back up.
+	const FString DropBefore = FDodgePracticeOptions::GetDropRateName(DodgePractice::Options().DropRate);
+	Click(static_cast<int32>(EPracticeRow::DropRate), -1);
+	const FString DropDown = FDodgePracticeOptions::GetDropRateName(DodgePractice::Options().DropRate);
+	Click(static_cast<int32>(EPracticeRow::DropRate), 1);
 	const FDodgePracticeOptions& Options = DodgePractice::Options();
-	Report += FString::Printf(TEXT("rate %s -> %s, kunai %d -> %d -> %d, %d hits on screen %d"), *RateUp, FDodgePracticeOptions::GetRateName(Options.Rate),
-		bKunaiBefore ? 1 : 0, bKunaiMid ? 1 : 0, Options.bKunai ? 1 : 0, MouseHits.Num(), static_cast<int32>(MouseHitScreen));
+	Report += FString::Printf(TEXT("rate %s -> %s, kunai %d -> %d -> %d, drop rate %s -> %s -> %s, %d hits on screen %d"), *RateUp, FDodgePracticeOptions::GetRateName(Options.Rate),
+		bKunaiBefore ? 1 : 0, bKunaiMid ? 1 : 0, Options.bKunai ? 1 : 0, *DropBefore, *DropDown, FDodgePracticeOptions::GetDropRateName(Options.DropRate),
+		MouseHits.Num(), static_cast<int32>(MouseHitScreen));
 	return Report;
 }
 
@@ -586,8 +707,10 @@ void ADodgeHUD::DrawPracticeSetup(FDodgeCanvas& C, const ADodgeGameMode* GameMod
 	DrawHeading(C, TEXT("NOTHING HERE COUNTS"), TEXT("PRACTICE"), X, 70.f * S, Appear);
 
 	const float ListW = 800.f * S;
-	const float RowH = 40.f * S;
-	const float SectionH = 34.f * S;
+	// 16 rows in four sections (the power-ups' added on 25 Dec 2026): a little tighter than the settings page, so START
+	// stays clear of the prompts at the foot.
+	const float RowH = 37.f * S;
+	const float SectionH = 32.f * S;
 	const float ValueRight = X + ListW - 20.f * S;
 	const float ValueMid = X + ListW - 190.f * S;
 	const float ChevronOffset = 158.f * S;
@@ -676,6 +799,11 @@ void ADodgeHUD::DrawPracticeSetup(FDodgeCanvas& C, const ADodgeGameMode* GameMod
 		{
 		case EPracticeKind::Choice:
 		{
+			if (bDisabled)
+			{
+				C.Text(DisabledText(Info.Row), EFont::Heading, 18.f * S, ValueMid + Shake, Mid - 12.f * S, WithAlpha(PaperDim, 0.55f), EAlign::Center, 3.f * S);
+				break;
+			}
 			int32 Current = 0, Count = 1;
 			ChoiceState(Options, Info.Row, Current, Count);
 			const FString Value = ValueText(Options, Info.Row);
@@ -709,7 +837,7 @@ void ADodgeHUD::DrawPracticeSetup(FDodgeCanvas& C, const ADodgeGameMode* GameMod
 		{
 			if (bDisabled)
 			{
-				C.Text(TEXT("LEVEL 2 ONLY"), EFont::Heading, 18.f * S, ValueMid + Shake, Mid - 12.f * S, WithAlpha(PaperDim, 0.55f), EAlign::Center, 3.f * S);
+				C.Text(DisabledText(Info.Row), EFont::Heading, 18.f * S, ValueMid + Shake, Mid - 12.f * S, WithAlpha(PaperDim, 0.55f), EAlign::Center, 3.f * S);
 				break;
 			}
 			const bool bOn = ValueText(Options, Info.Row) == TEXT("ON");
@@ -781,7 +909,9 @@ void ADodgeHUD::DrawPracticeSetup(FDodgeCanvas& C, const ADodgeGameMode* GameMod
 		FString Warning;
 		if (bRefused)
 		{
-			Warning = Focus == EPracticeRow::Icicles ? TEXT("PICK LEVEL 2 FOR ICICLES") : TEXT("ONE WEAPON STAYS ON  \u00B7  TURN THROWING OFF FOR NONE");
+			Warning = Focus == EPracticeRow::Icicles ? TEXT("PICK LEVEL 2 FOR ICICLES")
+				: Focus == EPracticeRow::DropRate ? TEXT("SET POWER-UPS TO DROP IN OR BOTH")
+				: TEXT("ONE WEAPON STAYS ON  \u00B7  TURN THROWING OFF FOR NONE");
 		}
 		const float CardH = 92.f * S + Lines.Num() * 28.f * S + (Warning.IsEmpty() ? 0.f : 34.f * S);
 		const float CardY = C.H - Margin * S - 70.f * S - CardH;
@@ -794,7 +924,7 @@ void ADodgeHUD::DrawPracticeSetup(FDodgeCanvas& C, const ADodgeGameMode* GameMod
 			: Options.Level != LoadedLevel ? FString::Printf(TEXT("LOAD LEVEL %d AND PRACTISE"), Options.Level)
 			: bPractising ? FString(TEXT("BACK TO PRACTICE")) : FString(TEXT("START PRACTICE"));
 		C.Text(CardLabel, EFont::Heading, 16.f * S, CardX + 28.f * S, CardY + 20.f * S, Gold, EAlign::Left, 5.f * S);
-		const FString Value = Info.Kind == EPracticeKind::Action ? FString(TEXT("READY")) : RowDisabled(Options, Focus) ? FString(TEXT("LEVEL 2 ONLY")) : ValueText(Options, Focus);
+		const FString Value = Info.Kind == EPracticeKind::Action ? FString(TEXT("READY")) : RowDisabled(Options, Focus) ? FString(DisabledText(Focus)) : ValueText(Options, Focus);
 		const float ValueIn = EaseOutCubic(FocusAge / 0.25f);
 		C.Text(Value, EFont::DisplayItalic, 32.f * S, CardX + 26.f * S + (1.f - ValueIn) * 14.f * S, CardY + 42.f * S, WithAlpha(Paper, ValueIn), EAlign::Left, 2.f * S);
 		for (int32 Line = 0; Line < Lines.Num(); ++Line)
@@ -830,8 +960,10 @@ void ADodgeHUD::DrawPracticePause(FDodgeCanvas& C, const ADodgeGameMode* GameMod
 	static const TCHAR* const Help[] = {
 		TEXT("Back into practice."),
 		TEXT("Pause the ninjas and try moves in peace, or bring them back. B or the touchpad does it in play too."),
-		TEXT("The level, the weapons, the rate, slow motion, no damage, unlimited Focus."),
-		TEXT("Any power-up, right now."),
+		TEXT("Power-ups dropping in as in a round, on demand from this menu, both, or none. Left and right change it."),
+		TEXT("How often they drop: 0.25x to 4x a real round's rate. Left and right change it."),
+		TEXT("The level, the weapons, the rate, the power-ups, slow motion, no damage, unlimited Focus."),
+		TEXT("Any power-up, right now, and which ones drop in."),
 		TEXT("Every move and combo, and which you have done."),
 		TEXT("Camera, sound, controls, graphics."),
 		TEXT("A real round: scored, with XP. Practice ends."),
@@ -896,7 +1028,11 @@ void ADodgeHUD::DrawPracticePause(FDodgeCanvas& C, const ADodgeGameMode* GameMod
 		C.RoundRect(CX + 30.f * S, BarY + 4.f * S, FMath::Max(BarW * Done / float(DodgePractice::DrillCount), 6.f * S), 6.f * S, 3.f * S, Jade);
 		C.Opacity = 1.f;
 	}
-	DrawPrompts(C, bGamepad ? TEXT("{X} SELECT     {O} RESUME") : TEXT("{K:ENTER} SELECT     {K:ESC} RESUME"));
+	// The power-up items step with left and right as well.
+	const EPracticePauseItem Item = static_cast<EPracticePauseItem>(PracticePauseIndex);
+	const bool bStepper = Item == EPracticePauseItem::PowerMode || Item == EPracticePauseItem::DropRate;
+	DrawPrompts(C, bGamepad ? (bStepper ? TEXT("{DPAD} CHANGE     {X} NEXT     {O} RESUME") : TEXT("{X} SELECT     {O} RESUME"))
+		: (bStepper ? TEXT("{K:\u2190}{K:\u2192} CHANGE     {K:ENTER} NEXT     {K:ESC} RESUME") : TEXT("{K:ENTER} SELECT     {K:ESC} RESUME")));
 }
 
 // ---- Power-ups on demand -------------------------------------------------------------------------
@@ -909,7 +1045,22 @@ void ADodgeHUD::DrawPracticePowers(FDodgeCanvas& C, const ADodgeGameMode* GameMo
 	const float Appear = EaseOutCubic(Age / 0.3f);
 	DrawBackdrop(C, 1.f, false);
 	const float X = PageLeft * S;
-	DrawHeading(C, TEXT("PRACTICE  \u00B7  ON DEMAND"), TEXT("POWER-UPS"), X, 70.f * S, Appear);
+	const FDodgePracticeOptions& Options = DodgePractice::Options();
+	DrawHeading(C, TEXT("PRACTICE  \u00B7  ON DEMAND AND DROPS"), TEXT("POWER-UPS"), X, 70.f * S, Appear);
+	// How they come now, top right: on demand or not, dropping or not and how often, how many may drop.
+	{
+		const float Right = C.W - PageLeft * S;
+		C.Opacity = Appear;
+		C.Text(FString::Printf(TEXT("POWER-UPS: %s"), FDodgePracticeOptions::GetPowerModeName(Options.PowerMode)), EFont::Heading, 22.f * S, Right, 120.f * S,
+			Options.PowerMode == 0 ? Vermilion : Paper, EAlign::Right, 3.f * S);
+		const FString Drops = Options.DropsOn()
+			? FString::Printf(TEXT("DROP RATE %s  \u00B7  %d OF %d CAN DROP"), FDodgePracticeOptions::GetDropRateName(Options.DropRate), Options.CountDrops(),
+				static_cast<int32>(EDodgePower::Count))
+			: FString(TEXT("NOTHING DROPS IN"));
+		C.Text(Drops, EFont::Heading, 17.f * S, Right, 156.f * S, WithAlpha(Options.DropsOn() ? Jade : PaperDim, 0.95f), EAlign::Right, 3.f * S);
+		C.Text(TEXT("CHANGE IT IN PRACTICE OPTIONS OR THE PRACTICE MENU"), EFont::Heading, 13.f * S, Right, 184.f * S, WithAlpha(PaperDim, 0.75f), EAlign::Right, 2.f * S);
+		C.Opacity = 1.f;
+	}
 
 	const int32 Count = static_cast<int32>(EDodgePower::Count);
 	PracticePowerIndex = FMath::Clamp(PracticePowerIndex, 0, Count - 1);
@@ -953,17 +1104,49 @@ void ADodgeHUD::DrawPracticePowers(FDodgeCanvas& C, const ADodgeGameMode* GameMo
 		{
 			C.Text(Lines[Line], EFont::Medium, 17.f * S, TX, CY + 54.f * S + Line * 23.f * S, WithAlpha(PaperDim, bAllowed ? 0.95f : 0.5f));
 		}
+		const float Shake = bSelected && bRefused ? 5.f * S * FMath::Sin(Now * 60.f) * (1.f - Saturate(static_cast<float>(UINow() - PracticeRefuseTime) / 0.4f)) : 0.f;
 		if (!bAllowed)
 		{
-			const float Shake = bSelected && bRefused ? 5.f * S * FMath::Sin(Now * 60.f) * (1.f - Saturate(static_cast<float>(UINow() - PracticeRefuseTime) / 0.4f)) : 0.f;
 			C.Text(TEXT("LEVEL 2 ONLY"), EFont::Heading, 15.f * S, CX + CardW - 18.f * S + Shake, CY + 20.f * S, Vermilion, EAlign::Right, 3.f * S);
+		}
+		else
+		{
+			// The DROPS tag, top right: whether this one drops in by itself (Triangle / Tab, or a click on it, toggles).
+			const bool bDrops = Options.AllowsDrop(Power);
+			const float Dim = Options.DropsOn() ? 1.f : 0.4f;
+			const float TagW = 108.f * S;
+			const float TagH = 26.f * S;
+			const float TagX = CX + CardW - 16.f * S - TagW + Shake;
+			const float TagY = CY + 15.f * S;
+			AddMouseHit(TagX - 6.f * S, TagY - 6.f * S, TagW + 12.f * S, TagH + 12.f * S, Index, 1);
+			C.RoundRect(TagX, TagY, TagW, TagH, TagH * 0.5f, bDrops ? WithAlpha(Jade, 0.85f * Dim) : WithAlpha(Ink, 0.85f));
+			if (!bDrops)
+			{
+				C.RoundRect(TagX + 1.5f * S, TagY + 1.5f * S, TagW - 3.f * S, TagH - 3.f * S, TagH * 0.5f - 1.5f * S, WithAlpha(PaperDim, 0.18f * Dim));
+			}
+			C.Text(bDrops ? TEXT("DROPS") : TEXT("NO DROP"), EFont::Heading, 14.f * S, TagX + TagW * 0.5f, TagY + 4.f * S,
+				bDrops ? WithAlpha(Ink, Dim) : WithAlpha(PaperDim, 0.8f * Dim), EAlign::Center, 2.f * S, 1.f, 0.f);
 		}
 		C.Opacity = 1.f;
 	}
 	// The perk ladder's numbers apply here too (the profile's level), so it lasts as long as a real one would.
-	C.Text(FString::Printf(TEXT("Lasts as long as on the floor at your level: shield %.0f s, Focus Surge %.0f s, Super Speed %.0f s."), Tuning.ShieldSeconds,
-		Tuning.FocusSeconds, Tuning.SpeedSeconds), EFont::Medium, 18.f * S, X, Top + 4.f * (CardH + Gap) + 4.f * S, WithAlpha(PaperDim, 0.85f * Appear));
-	DrawPrompts(C, bGamepad ? TEXT("{DPAD} CHOOSE     {X} GIVE IT TO ME     {O} BACK") : TEXT("{K:\u2190}{K:\u2192}{K:\u2191}{K:\u2193} CHOOSE     {K:ENTER} GIVE IT TO ME     {K:ESC} BACK"));
+	const float FootY = Top + 4.f * (CardH + Gap) + 4.f * S;
+	if (bRefused && bPracticeRefusedDrop)
+	{
+		C.Text(TEXT("ONE STAYS ON  \u00B7  SET POWER-UPS TO ON DEMAND OR NONE FOR NO DROPS"), EFont::Heading, 18.f * S, X, FootY, Vermilion, EAlign::Left, 3.f * S);
+	}
+	else if (bRefused && !Options.OnDemandOn())
+	{
+		C.Text(TEXT("ON DEMAND IS OFF  \u00B7  SET POWER-UPS TO ON DEMAND OR BOTH"), EFont::Heading, 18.f * S, X, FootY, Vermilion, EAlign::Left, 3.f * S);
+	}
+	else
+	{
+		C.Text(FString::Printf(TEXT("Lasts as long as on the floor at your level: shield %.0f s, Focus Surge %.0f s, Super Speed %.0f s."), Tuning.ShieldSeconds,
+			Tuning.FocusSeconds, Tuning.SpeedSeconds), EFont::Medium, 18.f * S, X, FootY, WithAlpha(PaperDim, 0.85f * Appear));
+	}
+	const TCHAR* const Give = Options.OnDemandOn() ? TEXT("GIVE IT TO ME") : TEXT("(ON DEMAND IS OFF)");
+	DrawPrompts(C, bGamepad ? FString::Printf(TEXT("{DPAD} CHOOSE     {X} %s     {T} DROPS ON/OFF     {O} BACK"), Give)
+		: FString::Printf(TEXT("{K:\u2190}{K:\u2192}{K:\u2191}{K:\u2193} CHOOSE     {K:ENTER} %s     {K:TAB} DROPS ON/OFF     {K:ESC} BACK"), Give));
 }
 
 // ---- Move drills ---------------------------------------------------------------------------------
@@ -1132,10 +1315,12 @@ void ADodgeHUD::DrawCloseCallMeter(FDodgeCanvas& C, const ADodgeGameMode* GameMo
 	const FDodgePracticePass& Last = Passes.Last();
 	const float Age = static_cast<float>(Now - Last.RealTime);
 	const float Pop = 1.f + 0.16f * (1.f - EaseOutBack(Age / 0.3f, 2.5f));
-	const FString Big = Last.bHit ? FString(TEXT("HIT")) : FString::Printf(TEXT("%d CM"), FMath::RoundToInt(Last.Gap));
-	const FLinearColor BigColor = Last.bHit ? Vermilion : GapColor(Last.Gap);
-	C.Text(Big, EFont::Display, 56.f * S, Right, Top + 12.f * S, BigColor, EAlign::Right, 0.f, Pop);
-	const FString Rating = Last.bHit ? FString(TEXT("TAKEN")) : FString(GapRating(Last.Gap));
+	// Super Speed's TOO FAST: through his afterimage, so no distance to show.
+	const FLinearColor SpeedLime = ADodgePickup::GetColor(EDodgePower::SuperSpeed);
+	const FString Big = Last.bHit ? FString(TEXT("HIT")) : Last.bOutran ? FString(TEXT("TOO FAST")) : FString::Printf(TEXT("%d CM"), FMath::RoundToInt(Last.Gap));
+	const FLinearColor BigColor = Last.bHit ? Vermilion : Last.bOutran ? SpeedLime : GapColor(Last.Gap);
+	C.Text(Big, EFont::Display, Last.bOutran ? 44.f * S : 56.f * S, Right, Top + (Last.bOutran ? 20.f : 12.f) * S, BigColor, EAlign::Right, 0.f, Pop);
+	const FString Rating = Last.bHit ? FString(TEXT("TAKEN")) : Last.bOutran ? FString(TEXT("THROUGH THE AFTERIMAGE")) : FString(GapRating(Last.Gap));
 	C.Text(Last.bIcicle ? FString::Printf(TEXT("%s  \u00B7  ICICLE"), *Rating) : Rating, EFont::Heading, 16.f * S, Right, Top + 80.f * S,
 		WithAlpha(BigColor, 0.95f), EAlign::Right, 3.f * S);
 
@@ -1145,8 +1330,8 @@ void ADodgeHUD::DrawCloseCallMeter(FDodgeCanvas& C, const ADodgeGameMode* GameMo
 	for (int32 Index = Passes.Num() - 2; Index >= 0; --Index)
 	{
 		const FDodgePracticePass& Pass = Passes[Index];
-		const FString Chip = Pass.bHit ? FString(TEXT("HIT")) : FString::FromInt(FMath::RoundToInt(Pass.Gap));
-		const FLinearColor Color = Pass.bHit ? Vermilion : GapColor(Pass.Gap);
+		const FString Chip = Pass.bHit ? FString(TEXT("HIT")) : Pass.bOutran ? FString(TEXT("FAST")) : FString::FromInt(FMath::RoundToInt(Pass.Gap));
+		const FLinearColor Color = Pass.bHit ? Vermilion : Pass.bOutran ? SpeedLime : GapColor(Pass.Gap);
 		const FVector2D Size = C.Measure(Chip, EFont::Heading, 18.f * S, 1.f * S);
 		C.RoundRect(ChipRight - Size.X - 14.f * S, ChipY - 2.f * S, Size.X + 14.f * S, Size.Y + 4.f * S, 6.f * S, WithAlpha(Ink, 0.7f));
 		C.Text(Chip, EFont::Heading, 18.f * S, ChipRight - 7.f * S, ChipY, WithAlpha(Color, 0.95f), EAlign::Right, 1.f * S);

@@ -8,6 +8,7 @@
 #include "CoreMinimal.h"
 
 enum class EDodgeProjectileType : uint8;
+enum class EDodgePower : uint8;
 
 /** What practice throws at you and how it helps. One copy for the whole session (DodgePractice::Options()). */
 struct FDodgePracticeOptions
@@ -35,10 +36,37 @@ struct FDodgePracticeOptions
 	bool bUnlimitedFocus = false;
 	/** The close-call meter top right: how near each blade passed, in cm. */
 	bool bCloseCallMeter = true;
+	/**
+	 * Power-ups (25 Dec 2026): 0 NONE, 1 DROP IN (they appear on the floor as in a real round), 2 ON DEMAND (only from
+	 * the practice menu's GIVE POWER-UP), 3 BOTH.
+	 */
+	int32 PowerMode = 3;
+	/** Index into the drop rates: 0.25x, 0.5x, 1x (a real round's: one every 8 to 12 s), 2x, 4x. */
+	int32 DropRate = 2;
+	/** Bit i set: EDodgePower(i) may drop in (all of them to start with; the skates still drop only on level 2). */
+	uint32 DropMask = ~0u;
 
 	static constexpr int32 RateCount = 4;
 	static constexpr int32 NinjaChoiceCount = 4;
 	static constexpr int32 SpeedCount = 3;
+	static constexpr int32 PowerModeCount = 4;
+	static constexpr int32 DropRateCount = 5;
+
+	/** Power-ups drop onto the floor by themselves (DROP IN or BOTH). */
+	bool DropsOn() const { return PowerMode == 1 || PowerMode == 3; }
+	/** The practice menu's GIVE POWER-UP works (ON DEMAND or BOTH). */
+	bool OnDemandOn() const { return PowerMode == 2 || PowerMode == 3; }
+	/** 0.25, 0.5, 1, 2 or 4: how many times a real round's drop rate. */
+	float GetDropRate() const;
+	/** A real round's gap between drops (seconds, min and max) at this rate. */
+	FVector2D GetDropInterval(const FVector2D& RealRoundInterval) const;
+	/** How many may lie on the floor at once: 1, 2 at 2x, 3 at 4x (one at a time, as in a round, up to 1x). */
+	int32 GetMaxDropsAtOnce() const;
+	/** Whether this power-up may drop in (DropMask). */
+	bool AllowsDrop(EDodgePower Power) const;
+	void SetDrop(EDodgePower Power, bool bAllowed);
+	/** How many power-ups are in DropMask (of EDodgePower::Count). */
+	int32 CountDrops() const;
 
 	/** The wave difficulty the throws use (the real waves run 0 to 0.95): slow 0.05, normal 0.35, fast 0.65, frantic 0.95. */
 	float GetDifficulty() const;
@@ -54,6 +82,10 @@ struct FDodgePracticeOptions
 
 	static const TCHAR* GetRateName(int32 Rate);
 	static const TCHAR* GetSpeedName(int32 Speed);
+	/** NONE, DROP IN, ON DEMAND, BOTH. */
+	static const TCHAR* GetPowerModeName(int32 Mode);
+	/** 0.25X ... 4X. */
+	static const TCHAR* GetDropRateName(int32 Rate);
 };
 
 /** One close pass seen by the close-call meter. */
@@ -63,6 +95,8 @@ struct FDodgePracticePass
 	float Gap = 0.f;
 	bool bHit = false;
 	bool bIcicle = false;
+	/** Super Speed: it went through his afterimage (TOO FAST), so the gap means nothing. */
+	bool bOutran = false;
 	/** World real seconds, for the HUD's animation. */
 	double RealTime = 0.0;
 };

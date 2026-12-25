@@ -15,7 +15,9 @@ Sources, unpacked into Dodge/SoundDownloads/ (one folder each, not in git):
 Nothing here needs a credit; the title screen thanks Sonniss and Kenney anyway.
 
 Needs ffmpeg. Run:  python3 Tools/make_real_sounds.py
-Writes Dodge/SoundSource/S_<Sound>_<take>.wav (and S_Wind.wav); then run Tools/import_sounds.py.
+Writes Dodge/SoundSource/S_<Sound>_<take>.wav (and S_Wind.wav), then masters every S_*.wav in SoundSource/ (see
+master() and MIX: clicks, silence, length and loudness); then run Tools/import_sounds.py.
+  python3 Tools/make_real_sounds.py --master [folder ...]   re-masters files in place without rebuilding them.
 """
 
 import array
@@ -138,16 +140,163 @@ def jitter(low, high):
     return rng.uniform(low, high)
 
 
+# ---- Mastering (sound pass, 25 Dec 2026) ------------------------------------------------------------------------
+# Every sound file in SoundSource/ goes through master() as the last step of whichever script made it: the DC is
+# filtered out, the silence before and after is cut, the start gets a 2 ms fade (several takes were cut out of the
+# middle of a recording and began on a sample as loud as -4 dBFS: a click), sounds that ran far longer than the move
+# they go with are shortened with a fade, and the loudness is set from MIX below.
+#
+# Loudness is the momentary maximum (EBU R128, 400 ms window, LUFS), the measure that suits one-shots. MIX gives the
+# loudness the player should HEAR for each sound, after the game's own call volume (the usual one, second column) and
+# ADodgeGameMode::MasterVolume (0.8); master() works out the file's level from that. The music, as the game mixes it,
+# measures about -29 LUFS (integrated) in a middling wave and -25 in a hard one, so the hits and the weapons' close
+# passes sit well above it, the moves about level with it and the feet and clothes below it. Before this pass every
+# take was levelled to the same RMS whatever it was, which left the hits (about -26 heard) under the music and the
+# synthesized interface chimes (about -18) the loudest thing in the game.
+#
+# Peaks stay under -1 dBTP; where a sound needs more than that allows, a fast limiter (4x oversampled, at most a few
+# dB) takes the tops off its first transient.
+GAME_MASTER_DB = 20 * math.log10(0.8)  # ADodgeGameMode::MasterVolume
+CEILING_DBTP = -1.0
+MAX_LIMIT_DB = 6.0
+MIX = {
+    # sound: (heard loudness, LUFS momentary max; usual call volume; longest length in seconds, or None)
+    # The player being hit, and dying: the loudest thing in the game.
+    "Hit": (-16, 1.0, 0.75), "Death": (-15, 1.0, 1.3), "BodyFall": (-19, 1.0, 1.1),
+    # The weapons: a close pass and steel striking on top, the throws and draws (3D, from the ninjas) under them.
+    "NearMiss": (-18, 0.85, 0.55), "Clang": (-19, 0.85, 0.6), "Throw": (-22, 0.8, 0.65), "Draw": (-24, 0.55, 0.55),
+    # His moves: about level with the music.
+    "Whoosh": (-21, 0.8, 1.2), "Roll": (-23, 0.9, 1.2), "Slide": (-23, 0.8, 1.3), "Land": (-23, 0.6, 0.6),
+    "Jump": (-26, 0.5, 0.55),
+    # His breath and clothes, and the feet: detail under everything.
+    "Effort": (-25, 0.4, 0.4), "LandGrunt": (-25, 0.36, 0.35), "Breath": (-29, 0.2, 1.1),
+    "ClothHeavy": (-27, 0.45, 0.9), "ClothLight": (-29, 0.3, 0.5), "Footstep": (-31, 0.35, 0.16),
+    # The interface: under the hits; the level-clear sting is the exception.
+    "Style": (-21, 0.55, None), "Start": (-20, 0.75, None), "FocusIn": (-23, 0.5, None), "FocusOut": (-23, 0.45, None),
+    "GameOver": (-18, 1.0, None), "Victory": (-16, 1.0, None), "Star": (-20, 0.9, None),
+    # The powers (big moments: the music dips under them too, see ADodgeMusic).
+    "SpeedRush": (-19, 0.9, None), "Freeze": (-19, 0.9, None), "Thaw": (-21, 0.85, None), "Thunder": (-17, 1.0, None),
+    "CloudStep": (-23, 0.9, None), "SkatesOn": (-20, 0.9, None), "SkateCarve": (-27, 0.4, None),
+    "SnowSkid": (-26, 0.55, None),
+    # Level 2.
+    "SnowStep": (-30, 0.35, 0.4), "SnowLand": (-23, 0.6, 0.7), "IceCreak": (-22, 0.7, 1.1), "IceShatter": (-18, 0.9, 1.2),
+}
+# Loops: only their level is set (integrated loudness), nothing is cut or faded. S_Wind plays at WindVolume 0.22 (x1.6
+# on level 2): heard at about -35 / -31 LUFS, a quiet bed under the music.
+LOOPS = {"Wind": -20.0}
+
+
+def sound_name(file):
+    """S_Hit_3.wav -> Hit; S_Style.wav -> Style."""
+    stem = os.path.splitext(os.path.basename(file))[0]
+    parts = stem.split("_")
+    if parts[-1].isdigit():
+        parts = parts[:-1]
+    return "_".join(parts[1:])
+
+
+def loudness(file):
+    """(momentary max LUFS, integrated LUFS, true peak dBTP), measured with a second of silence after it."""
+    out = subprocess.run(["ffmpeg", "-nostats", "-hide_banner", "-i", file, "-af", "apad=pad_dur=1.0,ebur128=peak=true",
+                          "-f", "null", "-"], capture_output=True, text=True).stderr
+    import re
+    moments = [float(m) for m in re.findall(r"M:\s*(-?[\d.]+)\s+S:", out)]
+    integrated = re.findall(r"I:\s+(-?[\d.]+) LUFS", out)
+    peak = re.findall(r"Peak:\s+(-?[\d.]+|-inf) dBFS", out)
+    return (max(moments) if moments else -120.0, float(integrated[-1]) if integrated else -120.0,
+            float(peak[-1]) if peak and peak[-1] != "-inf" else -120.0)
+
+
+def read_mono(file, highpass=True):
+    chain = "highpass=f=25:poles=2," if highpass else ""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", file, "-af", chain + "aformat=sample_fmts=s16:channel_layouts=mono",
+                          "-ar", str(RATE), "-f", "s16le", "-"], capture_output=True, check=True).stdout
+    return [s / 32768.0 for s in array.array("h", raw)]
+
+
+def write_mono(file, samples):
+    out = array.array("h", (max(-32767, min(32767, int(round(s * 32767)))) for s in samples))
+    with wave.open(file, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(out.tobytes())
+
+
+def master(file, verbose=False):
+    """Cleans and levels one SoundSource file in place (see MIX). Running it twice changes nothing much."""
+    name = sound_name(file)
+    if name in LOOPS:
+        integrated = loudness(file)[1]
+        gain = LOOPS[name] - integrated
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", file, "-af", "volume=%.2fdB" % gain, "-ac", "1", "-ar",
+                        str(RATE), "-c:a", "pcm_s16le", file + ".tmp.wav"], check=True)
+        os.replace(file + ".tmp.wav", file)
+        return
+    if name not in MIX:
+        sys.exit("master(): no MIX entry for %s (%s)" % (name, file))
+    heard, call_volume, longest = MIX[name]
+    target = heard - 20 * math.log10(call_volume) - GAME_MASTER_DB
+    samples = read_mono(file)
+    peak = max(abs(s) for s in samples) or 1e-6
+    # Cut the silence: from 2 ms before the first sample within 45 dB of the peak, to 20 ms after the last within 60.
+    start_floor, end_floor = peak * 10 ** (-45 / 20.0), peak * 10 ** (-60 / 20.0)
+    first = next(i for i, s in enumerate(samples) if abs(s) > start_floor)
+    last = len(samples) - 1 - next(i for i, s in enumerate(reversed(samples)) if abs(s) > end_floor)
+    samples = samples[max(0, first - RATE // 500):min(len(samples), last + RATE // 50)]
+    # Too long for its move: shorten it, fading over the last quarter (at most 0.3 s).
+    if longest and len(samples) > longest * RATE:
+        samples = samples[:int(longest * RATE)]
+        fade = int(min(0.3, 0.25 * longest) * RATE)
+        for i in range(fade):
+            samples[-fade + i] *= math.cos(0.5 * math.pi * (i + 1) / fade)
+    # A 2 ms fade in and a 10 ms fade out, so nothing clicks.
+    fade_in, fade_out = min(len(samples) // 4, RATE // 500), min(len(samples) // 4, RATE // 100)
+    for i in range(fade_in):
+        samples[i] *= 0.5 - 0.5 * math.cos(math.pi * i / fade_in)
+    for i in range(fade_out):
+        samples[-1 - i] *= 0.5 - 0.5 * math.cos(math.pi * i / fade_out)
+    work = file + ".tmp.wav"
+    write_mono(work, samples)
+    # Level it: gain to the target, then (only if the peaks would pass the ceiling) the limiter; once more to settle.
+    # A sound too peaky to reach its target with at most MAX_LIMIT_DB of limiting stops short of it.
+    moment, _, true_peak = loudness(work)
+    target = min(target, moment + CEILING_DBTP + MAX_LIMIT_DB - true_peak)
+    for _ in range(3):
+        moment, _, true_peak = loudness(work)
+        gain = target - moment
+        if abs(gain) < 0.25 and true_peak <= CEILING_DBTP + 0.05:
+            break
+        chain = "volume=%.2fdB" % gain
+        if true_peak + gain > CEILING_DBTP:
+            chain += (",aresample=%d,alimiter=limit=%.4f:attack=1:release=30:level=false:latency=true,aresample=%d"
+                      % (RATE * 4, 10 ** ((CEILING_DBTP - 0.4) / 20.0), RATE))
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", work, "-af", chain, "-ac", "1", "-ar", str(RATE),
+                        "-c:a", "pcm_s16le", work + ".2.wav"], check=True)
+        os.replace(work + ".2.wav", work)
+    os.replace(work, file)
+    if verbose:
+        moment, _, true_peak = loudness(file)
+        print("  %-24s %6.1f LUFS (target %6.1f)  %5.1f dBTP  %.2f s" % (os.path.basename(file), moment, target, true_peak,
+                                                                       len(samples) / RATE))
+
+
+def master_dir(folder, verbose=True):
+    """Masters every S_*.wav in folder (not the subfolders)."""
+    for file in sorted(glob.glob(os.path.join(folder, "S_*.wav"))):
+        master(file, verbose)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for old in glob.glob(os.path.join(OUT, "S_*_*.wav")):
         os.remove(old)
     made = []
 
-    def make(sound, takes):
+    def make(sound, takes, first=0):
         for take, layers in enumerate(takes):
-            render("S_%s_%d" % (sound, take), layers)
-        made.append("%s x%d" % (sound, len(takes)))
+            render("S_%s_%d" % (sound, first + take), layers)
+        made.append("%s x%d" % (sound, len(takes)) if not first else "%s +%d" % (sound, len(takes)))
 
     steps = [impact("footstep_wood_%03d" % i) for i in range(5)]
 
@@ -302,6 +451,33 @@ def main():
     make("LandGrunt", [[layer(breath, 0, trim=(start, 0.22), pitch=jitter(0.86, 0.92), highpass=110, lowpass=6000),
                         layer(pat, -10)] for start in exhales[1:6]])
 
+    # ---- More takes (sound pass, 25 Dec 2026) ----
+    # Every Throw, NearMiss and Whoosh take above is the same blade swing (the first 0.7 s of "SWING SCRAPE") at another
+    # pitch, so they all had one shape. These come from other recordings in the bundle. Made after everything else,
+    # with their own random numbers, so the takes above stay as they were.
+    global rng
+    rng = random.Random(25)
+    passby = son("Metal, Slow Whoosh, Rattle, Pass By")  # 344 Audio: a metal object whooshing past, rattling
+    sweep = son("Woosh Sweep Slide")  # a tight, short air sweep
+    slice_ = son("Sword Slice Special Move Layered Swish")  # Epic Stock Media: a designed sword swish
+    air = son("WINDDsgn_Wind, Rush, Whoosh, Long x5")  # 344 Audio: a soft rush of air
+    # A spinning blade going by close: the metal pass-by sped up (its rattle reads as the spin), or a tight sweep.
+    make("NearMiss", [[layer(passby, 0, trim=(0.18, 0.85), pitch=jitter(1.55, 1.7), highpass=700, fade_in=0.04)],
+                      [layer(passby, 0, trim=(0.25, 0.75), pitch=jitter(1.8, 1.95), highpass=900, fade_in=0.04),
+                       layer(whip, -18, delay=0.05, trim=whips[0], pitch=1.6, highpass=2500)],
+                      [layer(sweep, 0, trim=(0.0, 0.3), pitch=jitter(1.2, 1.3), highpass=900),
+                       layer(passby, -9, trim=(0.35, 0.5), pitch=1.7, highpass=1200, fade_in=0.05)]], first=5)
+    # The throw: the designed sword swish, quick, or the tight sweep with the snap of the release.
+    make("Throw", [[layer(slice_, 0, trim=(0.2, 0.55), pitch=jitter(1.25, 1.4), highpass=400, fade_in=0.03),
+                    layer(whip, -14, delay=0.05, trim=whips[1], pitch=1.25, highpass=1500)],
+                   [layer(sweep, 0, trim=(0.0, 0.3), pitch=jitter(0.92, 1.0), highpass=350),
+                    layer(pat, -14, highpass=600)]], first=5)
+    # Flips and aerials: a rush of air the size of a body turning over, or the sword swish slowed right down.
+    make("Whoosh", [[layer(air, 0, trim=(0.05, 0.95), pitch=jitter(0.78, 0.86), lowpass=3600, highpass=90, fade_in=0.05),
+                     cloth_layer(1, -4, delay=0.06, stretch=1.2)],
+                    [layer(slice_, 0, trim=(0.1, 0.8), pitch=jitter(0.55, 0.62), lowpass=3000, highpass=90, fade_in=0.05),
+                     cloth_layer(2, -4, delay=0.05, stretch=1.1)]], first=6)
+
     # Wind and birds over an open meadow: one long loop, quiet under everything (the game loops it). The end
     # crossfades into the start, so the loop has no seam.
     wind = os.path.join(OUT, "S_Wind.wav")
@@ -312,7 +488,12 @@ def main():
                     "-ac", "1", "-ar", str(RATE), "-c:a", "pcm_s16le", wind], check=True)
     made.append("Wind (loop)")
     print("Made: " + ", ".join(made))
+    master_dir(OUT)
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) > 1 and sys.argv[1] == "--master":
+        for folder in sys.argv[2:] or [OUT]:
+            master_dir(folder)
+    else:
+        main()

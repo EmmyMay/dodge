@@ -88,6 +88,8 @@ struct FDodgeRoundStats
 	/** Dodges done on the Ice Skates (ON ICE), and the carves among them (CARVE). */
 	UPROPERTY() int32 SkateDodges = 0;
 	UPROPERTY() int32 SkateCarves = 0;
+	/** Weapons that passed through a Super Speed afterimage while he ran (TOO FAST). Counted in Dodges too. */
+	UPROPERTY() int32 SpeedDodges = 0;
 	UPROPERTY() int32 BestChain = 0;
 	UPROPERTY() int32 MaxMultiplier = 1;
 	UPROPERTY() int32 KickBacks = 0;
@@ -167,7 +169,12 @@ public:
 	/** What kind of dodge it was, worked out from the player at the moment the weapon passed. */
 	/** Showboat: a weapon passing close during the taunt (its own kind since 23 Dec 2026: combo points, but not a combo). */
 	/** Stand: a standing dodge (hold L2; 23 Dec 2026), which may earn a style bonus on top (see StandTravel). */
-	enum class EDodgeKind : uint8 { Sidestep, Ground, Air, Acrobatic, ComboMove, Showboat, Stand };
+	/**
+	 * Outrun (25 Dec 2026): under Super Speed and moving fast, a weapon that touched him passed through an afterimage
+	 * ("TOO FAST"). Flat OutrunPoints (no closeness bonus: it touched, so the gap means nothing), one link of chain, no
+	 * multi-dodge or skate bonus, so running into blades never pays better than dodging them.
+	 */
+	enum class EDodgeKind : uint8 { Sidestep, Ground, Air, Acrobatic, ComboMove, Showboat, Stand, Outrun };
 	struct FDodgeInfo
 	{
 		EDodgeKind Kind = EDodgeKind::Sidestep;
@@ -225,6 +232,8 @@ public:
 	static constexpr int32 ComboPoints = 125;    // Two-button combo moves.
 	static constexpr int32 ShowboatPoints = 150; // A weapon past him while he taunts: standing wide open earns a little more.
 	static constexpr int32 StandPoints = 60;     // A standing dodge (sway, lean back, duck, hop, glide).
+	/** TOO FAST: a weapon through a Super Speed afterimage. Less than any perfect dodge (the least is a sidestep's 50). */
+	static constexpr int32 OutrunPoints = 30;
 	/**
 	 * The standing dodge's style bonus: a weapon within CloseGap while the feet moved under StandStillTravel cm (the
 	 * glide: StandGlideTravel) is "UNTOUCHED" ("SHIMMER" for the glide), worth StandBonusPoints plus up to

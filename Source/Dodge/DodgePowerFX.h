@@ -68,6 +68,12 @@ public:
 	void OnThunderClap(const FVector& Center, float Radius, TConstArrayView<FVector> Struck);
 	/** Cloud Step: he just jumped off a cloud at Feet, now moving at Velocity. */
 	void OnCloudStep(const FVector& Feet, const FVector& Velocity);
+	/**
+	 * Super Speed (25 Dec 2026): a weapon flying at WeaponVelocity touched him at Where while he was too fast to hit.
+	 * One afterimage is left at once, a little longer and brighter than the trail's, so the blade is seen to cut
+	 * through a ghost, plus a few lime motes along its line. Kept faint: the weapon must stay the clearest thing.
+	 */
+	void OnOutrun(const FVector& Where, const FVector& WeaponVelocity);
 	/** Real time (FApp::GetCurrentTime) of the last thunder clap, for the HUD's flash. */
 	double GetLastThunderRealTime() const { return LastThunderRealTime; }
 
@@ -110,6 +116,25 @@ private:
 
 	// The showcase run (-DodgePowerShowcase).
 	void RunShowcase(float RealDeltaSeconds);
+	/**
+	 * -DodgeOutrunTest (25 Dec 2026): Super Speed's defence in the real game. James gets Super Speed and runs; a
+	 * shuriken is thrown to meet him (it must go through: TOO FAST, no life lost); then he stands still and one more is
+	 * thrown at him (it must hit). With -DodgeLevel=2 an icicle does the same each way. Logs "DodgeOutrunTest: ..."
+	 * lines and PASS or FAIL, saves shots (-DodgeShotPrefix), and quits.
+	 */
+	void RunOutrunTest(float RealDeltaSeconds);
+	bool bOutrunTest = false;
+	int32 OutrunTestStep = 0;
+	int32 OutrunTestLives = 0;
+	int32 OutrunTestCount = 0;
+	bool bOutrunTestPassed = true;
+	FVector OutrunTestLast = FVector::ZeroVector;
+	FVector OutrunTestVelocity = FVector::ZeroVector;
+	/** Throws a shuriken at chest height from Distance cm off his Side, aimed at where he will be when it arrives. */
+	void ThrowOutrunTestWeapon(const FVector& Side, float Distance);
+	/** Level 2: an icicle that lands LandIn seconds from now where he will be then. */
+	void DropOutrunTestIcicle(float LandIn);
+	float QuitAt = 0.f;
 
 	UPROPERTY()
 	TObjectPtr<USceneComponent> Root;
@@ -219,6 +244,9 @@ private:
 	float SpeedDustCountdown = 0.f;
 	int32 NextSpeedGhost = 0;
 	float SpeedGhostAge[SpeedGhostCount] = {};
+	/** Each afterimage's life and brightness: the trail's (0.19 s, 0.36), or an outrun's (OnOutrun: longer, brighter). */
+	float SpeedGhostLife[SpeedGhostCount] = {};
+	float SpeedGhostPeak[SpeedGhostCount] = {};
 	float StillIntensity = 0.f;
 	float StillClock = 0.f;
 	float StillRippleCountdown = 0.f;

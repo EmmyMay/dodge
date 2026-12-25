@@ -165,6 +165,8 @@ private:
 	FVector LastBodyTestLocation = FVector::ZeroVector;
 	bool bHasLastBodyTest = false;
 	bool bLoggedBodyContact = false;
+	/** Super Speed: it went through his afterimage (ADodgeCharacter::TryOutrunHit) and flies on, never to hit him now. */
+	bool bOutran = false;
 	/** Hits the player's body (not his capsule) somewhere between last frame and now. */
 	bool TryHitPlayerBody();
 

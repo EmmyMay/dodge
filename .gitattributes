@@ -11,3 +11,8 @@
 # DefaultEngine.ini holds a machine-generated SecurityToken (Android file server).
 # The "nosecret" filter blanks its value in what git stores; your working copy keeps it.
 Config/DefaultEngine.ini filter=nosecret
+
+# Clip/trailer scripts hold absolute paths to this Mac. The "homepath" filter
+# stores them as @DODGE_ROOT@ / @HOME@ and puts the real paths back on checkout.
+# Point @DODGE_ROOT@ at your own checkout if you use these scripts elsewhere.
+Tools/clips/** filter=homepath

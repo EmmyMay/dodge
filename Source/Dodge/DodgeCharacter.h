@@ -11,6 +11,7 @@ class UCameraComponent;
 class USpringArmComponent;
 class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UDodgeHeadbandTails;
 enum class EDodgeSound : uint8;
 struct FDodgeCameraStyleInfo;
 
@@ -247,6 +248,28 @@ public:
 
 	/** Called by a projectile that touches the player. Returns false if the hit did not count. */
 	bool TryTakeHit(const FVector& ProjectileVelocity);
+
+	// ---- Super Speed's defence (25 Dec 2026): speed is the dodge ----
+	/**
+	 * Under Super Speed and really moving (running at OutrunRunFraction of his boosted run or more, or in any dodge
+	 * move but a stand dodge, the taunt, a stagger or a hard landing) James is too fast to hit: a weapon or icicle that
+	 * touches him goes through a speed afterimage instead. Standing still, in stand mode or barely moving, he is hit.
+	 */
+	bool IsOutrunning() const;
+	/**
+	 * Asked before TryTakeHit by everything that hits (weapons, icicles). If he is outrunning it, the blow at Where (the
+	 * weapon flying at WeaponVelocity) misses: the afterimage flickers there, and it scores TOO FAST
+	 * (ADodgeGameMode::RegisterOutrun). True if it missed; the caller lets the weapon fly on and never tests it again.
+	 */
+	bool TryOutrunHit(const FVector& Where, const FVector& WeaponVelocity, bool bIcicle = false);
+	/** The rule itself, pure so the self-test can check it. SpeedBlend: ADodgeGameMode::GetSpeedBlend. */
+	static bool OutrunsHit(float SpeedBlend, EDodgeMove Move, bool bTaunting, bool bStandMode, float Speed2D, float BoostedRunSpeed);
+	/** Checks OutrunsHit; logs "DodgeOutrun: selftest ..." lines. True if all pass. */
+	static bool RunOutrunSelfTest();
+	/** Below this share of his Super Speed run (750 x 1.36 cm/s), running alone does not outrun a weapon. */
+	static constexpr float OutrunRunFraction = 0.55f;
+	/** Weapons that have gone through his afterimage so far (the -DodgeOutrunTest run reads it). */
+	int32 GetOutrunCount() const { return OutrunCount; }
 	/**
 	 * Where on the body the blow about to be passed to TryTakeHit (this frame) landed, for the hit reaction: the struck
 	 * part snaps away from it. Without one, the reaction guesses from the weapon's direction.
@@ -384,6 +407,10 @@ protected:
 	/** What the player sees: a Mixamo character that copies the hidden mannequin's pose (see UDodgeRetargetAnimInstance). */
 	UPROPERTY(VisibleAnywhere, Category = "Dodge")
 	TObjectPtr<USkeletalMeshComponent> Skin;
+
+	/** The long tails of James's headband, simulated (the rest of his gi is in the Skin's mesh; see DodgePlayerOutfit.h). */
+	UPROPERTY(VisibleAnywhere, Category = "Dodge")
+	TObjectPtr<UDodgeHeadbandTails> HeadbandTails;
 
 	/** Body pose held during rolls and slides, instead of the running legs. */
 	UPROPERTY(EditAnywhere, Category = "Dodge|Moves")
@@ -912,5 +939,7 @@ private:
 	bool bDead = false;
 	bool bGodMode = false;
 	float InvulnerableRemaining = 0.f;
+	/** Weapons through his Super Speed afterimage (GetOutrunCount). */
+	int32 OutrunCount = 0;
 	double LastHitRealTime = -100.0;
 };

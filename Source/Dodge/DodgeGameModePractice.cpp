@@ -35,6 +35,8 @@ void ADodgeGameMode::BeginPractice()
 	bScoringFinished = true; // Belt and braces: practice is never scored.
 	Phase = EDodgePhase::Wave;
 	PracticeVolleyIn = 1.4f;
+	// The first power-up a few seconds in, as in a round (sooner at a faster drop rate).
+	PracticeDropIn = FMath::Min(6.f, Options.GetDropInterval(PowerUpInterval).X);
 	IcicleCountdown = 2.5f;
 	IciclePatternCount = 0;
 	PracticePasses.Reset();
@@ -52,9 +54,10 @@ void ADodgeGameMode::BeginPractice()
 	ShowBanner(TEXT("PRACTICE"), FString::Printf(TEXT("%s  \u00B7  nothing here counts"), *GetLevelName()));
 	PlayDodgeSound(this, EDodgeSound::Start, 0.7f, 0.9f);
 	MarkEvent(TEXT("PracticeStart"));
-	UE_LOG(LogTemp, Display, TEXT("Dodge practice: started on level %d (throwing %d, weapons %d, rate %s, %d ninjas, icicles %d, speed %s, no damage %d, unlimited focus %d)"),
+	UE_LOG(LogTemp, Display, TEXT("Dodge practice: started on level %d (throwing %d, weapons %d, rate %s, %d ninjas, icicles %d, speed %s, no damage %d, unlimited focus %d, power-ups %s at %s, %d may drop)"),
 		LevelNumber, Options.bThrowing ? 1 : 0, Options.CountWeapons(), FDodgePracticeOptions::GetRateName(Options.Rate), Options.GetNinjaCount(),
-		Options.bIcicles ? 1 : 0, FDodgePracticeOptions::GetSpeedName(Options.Speed), Options.bNoDamage ? 1 : 0, Options.bUnlimitedFocus ? 1 : 0);
+		Options.bIcicles ? 1 : 0, FDodgePracticeOptions::GetSpeedName(Options.Speed), Options.bNoDamage ? 1 : 0, Options.bUnlimitedFocus ? 1 : 0,
+		FDodgePracticeOptions::GetPowerModeName(Options.PowerMode), FDodgePracticeOptions::GetDropRateName(Options.DropRate), Options.CountDrops());
 }
 
 void ADodgeGameMode::EndPractice()
@@ -104,6 +107,8 @@ void ADodgeGameMode::ApplyPracticeOptions()
 	// Halfway through that wave, held there: the icicles' timing reads the wave's clock.
 	PhaseTime = GetWave().Seconds * 0.5f;
 	PracticeVolleyIn = FMath::Min(PracticeVolleyIn, 1.f);
+	// A faster drop rate takes hold now, not after the slow wait already running.
+	PracticeDropIn = FMath::Min(PracticeDropIn, Options.GetDropInterval(PowerUpInterval).Y);
 }
 
 void ADodgeGameMode::TogglePracticeThrowing()
@@ -121,7 +126,7 @@ void ADodgeGameMode::TogglePracticeThrowing()
 
 bool ADodgeGameMode::GivePracticePower(EDodgePower Power)
 {
-	if (!bPractice || Power == EDodgePower::Count || !CanGivePracticePower(Power))
+	if (!bPractice || Power == EDodgePower::Count || !CanGivePracticePower(Power) || !DodgePractice::Options().OnDemandOn())
 	{
 		return false;
 	}
@@ -178,7 +183,10 @@ void ADodgeGameMode::AddPracticePass(const FDodgePracticePass& InPass)
 	else
 	{
 		++PracticePassCount;
-		PracticeBestGap = PracticeBestGap < 0.f ? Pass.Gap : FMath::Min(PracticeBestGap, Pass.Gap);
+		if (!Pass.bOutran) // Through the afterimage: no distance (it would read as a 0 cm "closest").
+		{
+			PracticeBestGap = PracticeBestGap < 0.f ? Pass.Gap : FMath::Min(PracticeBestGap, Pass.Gap);
+		}
 	}
 	PracticePasses.Add(Pass);
 	if (PracticePasses.Num() > PracticePassMemory)
@@ -198,6 +206,7 @@ void ADodgeGameMode::TickPractice(float DeltaSeconds)
 	ScoreKeeper->Tick(DeltaSeconds, true);
 	SyncCallouts();
 	UpdatePracticeDrills();
+	UpdatePracticeDrops(DeltaSeconds); // With throwing on or off: the power-ups are there to be tried.
 
 	const FDodgePracticeOptions& Options = DodgePractice::Options();
 	if (!Options.bThrowing || IsStillWater())
@@ -213,6 +222,41 @@ void ADodgeGameMode::TickPractice(float DeltaSeconds)
 	{
 		PhaseTime = GetWave().Seconds * 0.5f; // Held halfway (see ApplyPracticeOptions).
 		UpdateIcicles(DeltaSeconds);
+	}
+}
+
+int32 ADodgeGameMode::GetPickupsOnFloor() const
+{
+	int32 Count = 0;
+	for (const TObjectPtr<ADodgePickup>& Pickup : Pickups)
+	{
+		Count += IsValid(Pickup) ? 1 : 0;
+	}
+	return Count;
+}
+
+void ADodgeGameMode::UpdatePracticeDrops(float DeltaSeconds)
+{
+	const FDodgePracticeOptions& Options = DodgePractice::Options();
+	if (!Options.DropsOn() || Options.CountDrops() == 0)
+	{
+		return;
+	}
+	// As a round's wave does (one every 8 to 12 s, one at a time), at the chosen rate; the faster rates let a few lie
+	// on the floor at once, or a missed one would hold the next back.
+	PracticeDropIn -= DeltaSeconds;
+	if (PracticeDropIn > 0.f || GetPickupsOnFloor() >= Options.GetMaxDropsAtOnce())
+	{
+		return;
+	}
+	const FVector2D Interval = Options.GetDropInterval(PowerUpInterval);
+	PracticeDropIn = FMath::FRandRange(Interval.X, Interval.Y);
+	const int32 Before = GetPickupsOnFloor();
+	SpawnPickup();
+	if (GetPickupsOnFloor() > Before)
+	{
+		UE_LOG(LogTemp, Display, TEXT("Dodge practice: a power-up dropped in: %s (%s, next in %.1f s, %d on the floor)"), ADodgePickup::GetName(LastPower),
+			FDodgePracticeOptions::GetDropRateName(Options.DropRate), PracticeDropIn, GetPickupsOnFloor());
 	}
 }
 

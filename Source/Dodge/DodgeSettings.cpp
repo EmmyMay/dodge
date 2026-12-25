@@ -12,6 +12,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "AudioDeviceManager.h"
 #include "Sound/AudioSettings.h"
 #include "Sound/SoundClass.h"
 #include "Sound/SoundMix.h"
@@ -208,8 +209,17 @@ void UDodgeSettingsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		GetCameraStyleName(Data.GetCameraStyle()), Data.CameraShake, Data.FieldOfViewOffset, Data.MasterVolume, Data.MusicVolume, Data.SfxVolume,
 		Data.Graphics, bShowcaseRun ? TEXT(" (showcase: defaults, not saved)") : TEXT(""));
 
-	// Music's own class, so the effects slider does not touch it (see the header).
+	// Music's own class, so the effects slider does not touch it (see the header). A sound class made at run time
+	// must be registered with the audio devices by hand: only loaded classes register themselves (in PostLoad), and
+	// the devices already exist by now. Unregistered, every music voice logged "Unable to find sound class properties
+	// for sound class DodgeMusicClass" on every audio frame (millions of log lines in a long session) and was mixed
+	// without its class's properties.
 	MusicClass = NewObject<USoundClass>(this, TEXT("DodgeMusicClass"));
+	MusicClass->Properties.bIsMusic = true;
+	if (FAudioDeviceManager* AudioDevices = GEngine ? GEngine->GetAudioDeviceManager() : nullptr)
+	{
+		AudioDevices->RegisterSoundClass(MusicClass);
+	}
 
 	PostLoadMapHandle = FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UDodgeSettingsSubsystem::HandlePostLoadMap);
 	ApplyGraphics();

@@ -18,6 +18,7 @@ nothing. What a dodge is worth depends on what you were doing as the weapon pass
 | A two-button combo move | 125 | the combo's name, for example HURRICANE KICK |
 | The taunt (R3), a showboat | 150 | the taunt's name |
 | A standing dodge (hold L2, see below) | 60 | SWAY, MOONWALK, MATRIX LEAN, BOB AND WEAVE, TUCK HOP, LOW WEAVE |
+| Super Speed, moving fast: it went through your afterimage | 30 flat (no closeness bonus) | TOO FAST |
 
 **How close it was** multiplies those points:
 
@@ -98,7 +99,11 @@ goes first, and each lasts about 3 seconds. About half the throws go at a double
 through one bursts it into smoke: a DECOY, 50 points (shown as a callout the first time each round).
 
 **Super Speed:** for 8 seconds (more with perks), James runs about 1.7 times as fast and every dodge, flip and combo
-plays a quarter quicker. Wind streaks and afterimages trail him.
+plays a quarter quicker. Wind streaks and afterimages trail him. Run fast and nothing can touch you: while he runs
+at more than about half his boosted speed, or is in any dodge move (not a stand dodge, the taunt or a hard landing), a
+weapon or icicle that reaches him goes through a speed afterimage instead. That is **TOO FAST**: a dodge, 30 points
+times the multiplier, one link of chain, no closeness bonus, no multi-dodge or skate bonus, so it pays less than any
+perfect dodge. Stand still, plant your feet (stand mode) or barely move, and you are hit as usual.
 
 **Still Water:** for 3 seconds (more with perks), every weapon in the air stops where it is, ringed with frost, and the
 ninjas stop mid-throw. You move as normal, but a frozen weapon still hits you if you walk into it. Then time snaps back
@@ -284,7 +289,10 @@ date and the player's level at the time.
 
 PRACTICE on the title screen opens the practice setup: any level (even one you have not unlocked), the weapons
 thrown, the throw rate, how many ninjas throw, the icicles, slow motion, no damage, unlimited Focus and the
-close-call meter. Power-ups can be had on demand from the practice menu.
+close-call meter. Power-ups: POWER-UPS picks NONE, DROP IN (they appear on the floor as in a real round), ON DEMAND
+(any one at once from the practice menu's GIVE POWER-UP) or BOTH (the default). DROP RATE sets how often they drop:
+0.25x, 0.5x, 1x (a real round's rate, one every 8 to 12 seconds), 2x or 4x (at 2x up to two lie on the floor at once,
+at 4x three). On the GIVE POWER-UP page, Triangle (Tab) or a click on a card's DROPS tag picks which ones can drop.
 
 Nothing in practice counts. The callouts still name each dodge, but nothing adds up: no score, no XP, no grade, no
 stats, no badges, no high score and no leaderboard entry, and practice never moves your level or perks. Practice never ends

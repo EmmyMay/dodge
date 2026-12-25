@@ -13,7 +13,8 @@ same layer-and-level helpers as Tools/make_real_sounds.py.
   S_SnowSkid_<n>    Level 2: a skid to a stop in the snow (a crunchy hiss of powder).
 
 Needs ffmpeg and SoundDownloads/sonniss. Run:  python3 Tools/make_power_sounds.py
-Writes SoundSource/Powers/*.wav; then run Tools/import_power_sounds.py.
+Writes SoundSource/Powers/*.wav (mastered by make_real_sounds.master(): its MIX table sets each one's level); then run
+Tools/import_power_sounds.py (or Tools/import_sounds.py, which imports every folder).
 """
 
 import glob
@@ -88,6 +89,7 @@ def main():
                       for start in (1.75, 16.2, 25.4)], target_db=-22.0)
     for wav in glob.glob(os.path.join(real.OUT, "S_*.wav")):
         trim_silence(wav)
+    real.master_dir(real.OUT)  # clicks, silence and the level from make_real_sounds.MIX
 
 
 def trim_silence(file, floor_db=-60.0):

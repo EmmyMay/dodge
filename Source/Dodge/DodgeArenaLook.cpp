@@ -86,6 +86,12 @@ namespace
 		{ .Slot = TEXT("PedLacquer"), .Color = FLinearColor(0.15f, 0.013f, 0.009f), .Roughness = 0.42f, .Mottle = 0.1f, .MottleScale = 50.f },
 		{ .Slot = TEXT("PedLacquerBlack"), .Color = FLinearColor(0.012f, 0.011f, 0.011f), .Roughness = 0.22f, .Mottle = 0.08f, .MottleScale = 50.f },
 		{ .Slot = TEXT("PedGold"), .Color = FLinearColor(0.9f, 0.64f, 0.27f), .Roughness = 0.28f, .Metallic = 1.f, .Mottle = 0.12f, .MottleScale = 15.f },
+		// The masters' plinth (second pass, Temple_PedestalMaster): a warm charcoal lacquer (not pure black) with a
+		// clear sheen, so its panels show the sky's reflection and its bright-edged bevels; the model's lacquer faces
+		// carry half-bright vertex colour, so Color is twice the albedo (about 0.05). Its gold is broader and a touch
+		// rougher than the others' so it reads gold from every angle, not only where it catches the sun.
+		{ .Slot = TEXT("MasterLacquer"), .Color = FLinearColor(0.1f, 0.086f, 0.08f), .Roughness = 0.15f, .Mottle = 0.06f, .MottleScale = 40.f },
+		{ .Slot = TEXT("MasterGold"), .Color = FLinearColor(0.95f, 0.7f, 0.32f), .Roughness = 0.34f, .Metallic = 1.f, .Mottle = 0.08f, .MottleScale = 20.f },
 	};
 
 	const FPedestalSurface PassPedestal[] = {
@@ -204,12 +210,81 @@ namespace
 	}
 }
 
+namespace
+{
+	/** Level 1's paving in the second pass (M_DodgeCourtFloor, Tools/make_arena_look_materials.py). Base values as
+	 *  the first pass's Field and Path (DodgeGameModeArena.cpp's TempleSurfaces), plus the anti-repeat blend. */
+	struct FCourtFloor
+	{
+		const TCHAR* Slot;
+		FLinearColor Tint;
+		float UVScale;
+		float Macro;
+		float VariantScale;
+		FLinearColor VariantOffset;
+	};
+	const FCourtFloor CourtFloors[] = {
+		// 2.5 m per repeat, the turned sample at 2.7 m: together they repeat only every ~68 m, beyond the court.
+		{ TEXT("Field"), FLinearColor(1.08f, 1.14f, 1.24f), 0.4f, 0.45f, 0.93f, FLinearColor(0.37f, 0.71f, 0.f) },
+		// The path's larger slabs.
+		{ TEXT("Path"), FLinearColor(1.2f, 1.26f, 1.36f), 0.28f, 0.35f, 0.9f, FLinearColor(0.53f, 0.19f, 0.f) },
+	};
+}
+
 namespace DodgeArenaLook
 {
 	bool IsEnabled()
 	{
 		static const bool bEnabled = !FParse::Param(FCommandLine::Get(), TEXT("DodgeNoArenaLook"));
 		return bEnabled;
+	}
+
+	bool IsSecondPass()
+	{
+		static const bool bSecond = IsEnabled() && !FParse::Param(FCommandLine::Get(), TEXT("DodgeArenaLookV1"));
+		return bSecond;
+	}
+
+	UMaterialInterface* CourtFloorSurface(FName Slot)
+	{
+		if (!IsSecondPass())
+		{
+			return nullptr;
+		}
+		const FCourtFloor* Floor = nullptr;
+		for (const FCourtFloor& Candidate : CourtFloors)
+		{
+			if (Slot == FName(Candidate.Slot))
+			{
+				Floor = &Candidate;
+			}
+		}
+		if (!Floor)
+		{
+			return nullptr;
+		}
+		const FString Key = FString::Printf(TEXT("Court:%s"), Floor->Slot);
+		if (UMaterialInstanceDynamic* Found = Cache().FindRef(Key).Get())
+		{
+			return Found;
+		}
+		UMaterialInterface* Parent = LoadMaterial(TEXT("/Game/Dodge/Materials/M_DodgeCourtFloor.M_DodgeCourtFloor"));
+		if (!Parent)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Dodge: M_DodgeCourtFloor is missing (Tools/make_arena_look_materials.py): the paving keeps its first-pass look"));
+			return nullptr;
+		}
+		UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Parent, GetTransientPackage());
+		Material->SetVectorParameterValue(TEXT("Tint"), Floor->Tint);
+		Material->SetScalarParameterValue(TEXT("UVScale"), Floor->UVScale);
+		Material->SetScalarParameterValue(TEXT("MacroAmount"), Floor->Macro);
+		Material->SetScalarParameterValue(TEXT("VariantScale"), Floor->VariantScale);
+		Material->SetVectorParameterValue(TEXT("VariantOffset"), Floor->VariantOffset);
+		// Broad brightness drifts a little stronger than the material's default, so the court has large-scale light
+		// and dark stretches instead of an even grey.
+		Material->SetScalarParameterValue(TEXT("BrightVariation"), 0.09f);
+		Cache().Add(Key, Material);
+		return Material;
 	}
 
 	const FNinjaLook& NinjaLookFor(int32 Level, int32 Slot)
@@ -246,8 +321,18 @@ namespace DodgeArenaLook
 		return Material;
 	}
 
-	UStaticMesh* PedestalMesh(int32 Level)
+	UStaticMesh* PedestalMesh(int32 Level, bool bMaster)
 	{
+		if (bMaster)
+		{
+			UStaticMesh* Master = Level == 2 ? nullptr : LoadObject<UStaticMesh>(nullptr,
+				TEXT("/Game/Dodge/Temple/Temple_PedestalMaster.Temple_PedestalMaster"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			if (!Master && Level != 2)
+			{
+				UE_LOG(LogTemp, Warning, TEXT("Dodge: Temple_PedestalMaster is missing (Tools/make_arena_look.py): masters get the ordinary plinth"));
+			}
+			return Master;
+		}
 		const TCHAR* Path = Level == 2 ? TEXT("/Game/Dodge/Temple/Temple_PedestalSnow.Temple_PedestalSnow")
 			: TEXT("/Game/Dodge/Temple/Temple_Pedestal.Temple_Pedestal");
 		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet);

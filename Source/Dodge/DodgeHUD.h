@@ -206,6 +206,8 @@ private:
 	void ActivatePracticePauseItem(int32 Index);
 	TArray<FString> GetPracticePauseItems(const ADodgeGameMode* GameMode) const;
 	void GivePracticePower(int32 Index);
+	/** The GIVE POWER-UP page's Triangle (Tab) or a card's DROPS tag: whether that power-up drops in (one stays on). */
+	void TogglePracticeDrop(int32 Index);
 	/** A mouse click on a practice page; true if it was one. */
 	bool HandlePracticeClick(const FMouseHit* Hit, const FVector2D& Pos);
 	/** The mouse hit on the setup page that opens the drills (its summary card). */
@@ -217,6 +219,8 @@ private:
 	int32 DrillsDevice = -1;
 	/** A refusal (the last weapon, Ice Skates on level 1) shakes the row: when. */
 	double PracticeRefuseTime = -100.0;
+	/** The last refusal on the GIVE POWER-UP page was the last DROPS tag (not a power-up that can't be given). */
+	bool bPracticeRefusedDrop = false;
 
 	void ActivateTitleItem(int32 Index);
 	void ActivatePauseItem(int32 Index);

@@ -146,6 +146,11 @@ public:
 	 */
 	/** MeasuredGap: the closest the weapon came to the body (cm), as the weapon measured it; negative to work it out here. */
 	void RegisterDodge(bool bAcrobatic, float MeasuredGap = -1.f);
+	/**
+	 * Super Speed (25 Dec 2026): a weapon (or an icicle) touched James at Where while he was too fast to hit
+	 * (ADodgeCharacter::TryOutrunHit): TOO FAST, a dodge of its own kind (UDodgeScoreKeeper::EDodgeKind::Outrun).
+	 */
+	void RegisterOutrun(const FVector& Where, bool bIcicle);
 
 	// ---- Score (see UDodgeScoreKeeper and Docs/Scoring.md) ----
 	/** The round's score, multiplier, events and stats. Never null after construction. */
@@ -314,6 +319,10 @@ public:
 	float GetPracticeTimeScale() const { return bPractice ? DodgePractice::Options().GetTimeScale() : 1.f; }
 	/** A blade (or icicle) went past in practice: Gap cm at its closest (the close-call meter). */
 	void NotePracticePass(float Gap, bool bIcicle);
+	/** Practice's power-up drops (DodgePractice::Options().PowerMode / DropRate): seconds to the next one, and how many lie
+	 *  on the floor now. */
+	float GetPracticeDropIn() const { return PracticeDropIn; }
+	int32 GetPickupsOnFloor() const;
 	/** The last life went in practice and the hearts filled again. */
 	void NotePracticeRefill() { ++PracticeRefills; }
 	/** The close-call meter's last passes, oldest first (at most PracticePassMemory), and its totals. */
@@ -570,6 +579,10 @@ private:
 	bool bPractice = false;
 	/** Game seconds to the next practice volley (counted in the practice tick, so pauses and slow motion hold it). */
 	float PracticeVolleyIn = 0.f;
+	/** Practice: seconds to the next power-up drop (when the options let them drop). */
+	float PracticeDropIn = 0.f;
+	/** Practice: drops each power-up in, as a round's wave does, at the options' rate. */
+	void UpdatePracticeDrops(float DeltaSeconds);
 	TArray<FDodgePracticePass> PracticePasses;
 	int32 PracticePassCount = 0;
 	int32 PracticeHitCount = 0;

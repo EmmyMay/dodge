@@ -5,6 +5,8 @@
 //   -DodgeAnimLab=slide,flip,death   only these
 //   -DodgeLabStride=2                a shot every 2nd frame (default 3; with -FPS=30, 3 is 10 shots a second)
 //   -DodgeLabCam=side|game|front     side-on close camera (default), the game's own camera, or from the front
+//   -DodgeLabCam=orbit:P:Y:D         any boom: pitch P, yaw Y (degrees), arm D cm (e.g. orbit:-6:-90:380 is a
+//                                    close-up from his front at the start of most items, orbit:-6:90:380 his back)
 //   -DodgeLabFixedCam                a still camera high over each item's path (not the arena items), so the floor
 //                                    shows how far he goes: for comparing levels and footings
 //   -DodgeLabDir=/abs/path           where the shots go (default Saved/AnimLab); also writes lab.csv there
@@ -184,7 +186,13 @@ void ADodgeCharacter::UpdateAnimLab(float RealDeltaSeconds)
 	}
 	auto SetLabCamera = [this, &Lab]()
 	{
-		if (Lab.Camera == TEXT("game"))
+		TArray<FString> Orbit;
+		if (Lab.Camera.StartsWith(TEXT("orbit:")) && Lab.Camera.ParseIntoArray(Orbit, TEXT(":")) == 4)
+		{
+			SetCameraAngle(FCString::Atof(*Orbit[1]), FCString::Atof(*Orbit[2]));
+			SetCameraDistance(FCString::Atof(*Orbit[3]), false);
+		}
+		else if (Lab.Camera == TEXT("game"))
 		{
 			SetCameraAngle(-40.f, 0.f);
 			SetCameraDistance(1250.f, true);

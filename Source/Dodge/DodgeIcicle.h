@@ -84,6 +84,8 @@ private:
 	FVector LastTip = FVector::ZeroVector;
 	bool bLanded = false;
 	bool bHitPlayer = false;
+	/** Super Speed: it already fell through his afterimage (TOO FAST); it can no longer hit or score. */
+	bool bOutran = false;
 	bool bDodgeCamChecked = false;
 	bool bWhooshed = false;
 };

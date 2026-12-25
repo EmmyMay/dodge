@@ -545,7 +545,10 @@ void ADodgeLauncher::ApplyLook()
 
 	// The pedestal: the level's carved model over the (now hidden) collision block, the warning band in its Band slot.
 	const DodgeArenaLook::FNinjaLook& Look = DodgeArenaLook::NinjaLookFor(Level, Slot);
-	if (UStaticMesh* Model = DodgeArenaLook::PedestalMesh(Level))
+	// Masters stand on their own gold-trimmed plinth in the second look pass (on the first, the ordinary model in
+	// black lacquer).
+	UStaticMesh* MasterModel = Look.bMasterPlinth && DodgeArenaLook::IsSecondPass() ? DodgeArenaLook::PedestalMesh(Level, true) : nullptr;
+	if (UStaticMesh* Model = MasterModel ? MasterModel : DodgeArenaLook::PedestalMesh(Level))
 	{
 		PedestalModel->SetStaticMesh(Model);
 		PedestalModel->SetRelativeLocation(FVector::ZeroVector);
@@ -553,7 +556,7 @@ void ADodgeLauncher::ApplyLook()
 		for (int32 Index = 0; Index < Slots.Num(); ++Index)
 		{
 			FName SlotName = Slots[Index].MaterialSlotName;
-			if (Look.bMasterPlinth && SlotName == FName(TEXT("PedLacquer")))
+			if (!MasterModel && Look.bMasterPlinth && SlotName == FName(TEXT("PedLacquer")))
 			{
 				SlotName = FName(TEXT("PedLacquerBlack"));
 			}

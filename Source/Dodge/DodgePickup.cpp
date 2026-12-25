@@ -539,7 +539,7 @@ const TCHAR* ADodgePickup::GetDescription(EDodgePower InPower)
 	case EDodgePower::Gold:   return TEXT("Style points x2");
 	case EDodgePower::KickBack: return TEXT("Kick weapons back at the ninjas");
 	case EDodgePower::ShadowClone: return TEXT("Every move leaves a decoy");
-	case EDodgePower::SuperSpeed: return TEXT("Run and dodge faster");
+	case EDodgePower::SuperSpeed: return TEXT("Run fast and nothing can touch you");
 	case EDodgePower::StillWater: return TEXT("Every weapon stops in the air");
 	case EDodgePower::ThunderClap: return TEXT("Press Thunder: shatter the weapons near you");
 	case EDodgePower::CloudStep: return TEXT("Jump again in mid-air");

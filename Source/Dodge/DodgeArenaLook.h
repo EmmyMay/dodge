@@ -21,6 +21,17 @@ namespace DodgeArenaLook
 {
 	/** False with -DodgeNoArenaLook: the old block pedestals, identical ninjas and the bare court (for A/B timing). */
 	bool IsEnabled();
+	/**
+	 * The second look pass (Dec 2026): level 1's paving without its visible repeat (M_DodgeCourtFloor), level 2's
+	 * edge made to read (a swept dark border, darker kerb, lamps on the fence posts) and the masters' gold-trimmed
+	 * plinth (Temple_PedestalMaster). False with -DodgeArenaLookV1 (the first pass as it was, for A/B) or when the
+	 * arena look is off.
+	 */
+	bool IsSecondPass();
+
+	/** Level 1's paving slots (Field, Path) in the second pass: the court floor material for the slot, else null
+	 *  (the caller keeps its own). Shared, made once. */
+	UMaterialInterface* CourtFloorSurface(FName Slot);
 
 	/** One rank of thrower. */
 	struct FNinjaLook
@@ -48,8 +59,9 @@ namespace DodgeArenaLook
 	/** The thrower's material for that look (shared), or null when M_DodgeNinja is missing (the model's own is kept). */
 	UMaterialInterface* NinjaMaterial(int32 Level, int32 Slot);
 
-	/** The pedestal model for the level, or null (then the launcher keeps its old block pedestal). */
-	UStaticMesh* PedestalMesh(int32 Level);
+	/** The pedestal model for the level, or null (then the launcher keeps its old block pedestal). bMaster: level 1's
+	 *  masters' plinth (second pass), or null when it is missing (then the caller uses the ordinary one). */
+	UStaticMesh* PedestalMesh(int32 Level, bool bMaster = false);
 	/** The material for one slot of the pedestal model (shared by all pedestals of the level), or null for "Band". */
 	UMaterialInterface* PedestalSurface(int32 Level, FName Slot);
 }

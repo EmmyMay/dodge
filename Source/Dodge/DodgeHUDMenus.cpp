@@ -30,7 +30,7 @@ namespace
 	const TCHAR* const TitleItems[] = { TEXT("PLAY"), TEXT("PRACTICE"), TEXT("PROFILE"), TEXT("LEADERBOARD"), TEXT("CONTROLS"), TEXT("SETTINGS"), TEXT("QUIT GAME") };
 	const TCHAR* const TitleHelp[] = {
 		TEXT(""), // PLAY: written per level (see DrawTitle).
-		TEXT("Any level, the throws you pick, power-ups on demand, move drills. Nothing counts."),
+		TEXT("Any level, the throws you pick, power-ups dropping in or on demand, move drills. Nothing counts."),
 		TEXT("Your level, rank, lifetime stats and badges."),
 		TEXT("The best runs on this machine."),
 		TEXT("Every move, every combo."),

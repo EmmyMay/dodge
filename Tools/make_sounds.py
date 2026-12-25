@@ -104,6 +104,9 @@ def ring(seconds, partials, decay):
     return out
 
 
+WRITTEN = []
+
+
 def save(name, samples, peak=0.89):
     """Normalises to peak, adds 3 ms fades so nothing clicks, and writes SoundSource/name.wav."""
     fade = int(0.003 * RATE)
@@ -118,6 +121,7 @@ def save(name, samples, peak=0.89):
         f.setframerate(RATE)
         f.writeframes(b"".join(struct.pack("<h", int(32767 * x * peak / top)) for x in samples))
     print("%-16s %.2f s" % (name, len(samples) / RATE))
+    WRITTEN.append(name)
 
 
 # ---- The sounds -----------------------------------------------------------------------------
@@ -189,3 +193,12 @@ save("S_GameOver", mix(
 save("S_Start", mix(
     (envelope(tone(0.18, 660, 990), 0.003, 0.17, 1.8), 0.7),
     (silence(0.09) + envelope(tone(0.2, 1320), 0.003, 0.19, 2.0), 0.5)))
+
+
+# Clean and level what was written: Tools/make_real_sounds.py master() (silence, clicks, and the loudness from its MIX
+# table, the one place every sound's level is set).
+import sys  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import make_real_sounds  # noqa: E402
+for written in WRITTEN:
+    make_real_sounds.master(os.path.join(OUT, written + ".wav"), True)

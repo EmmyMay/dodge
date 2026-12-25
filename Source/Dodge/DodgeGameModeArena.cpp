@@ -287,6 +287,25 @@ namespace
 		{
 			Decal(Polish, X, Rng.FRandRange(-60.f, 60.f), 760.f, 420.f, Rng.FRandRange(-8.f, 8.f), Floor);
 		}
+		// Second look pass: more kinds of wear, so the court is not evenly worn all over: pale dust blown into a few
+		// stretches and darker, slightly glossy damp stains. Faint, so weapons stay as readable on it as before.
+		if (DodgeArenaLook::IsSecondPass())
+		{
+			UMaterialInstanceDynamic* Dust = Look(FLinearColor(0.3f, 0.28f, 0.25f), 0.14f, 0.8f, 0.f, 320.f, 0.95f);
+			UMaterialInstanceDynamic* Damp = Look(FLinearColor(0.018f, 0.02f, 0.022f), 0.28f, 0.8f, 0.1f, 170.f, 0.5f);
+			for (int32 Index = 0; Index < 6; ++Index)
+			{
+				const float Size = Rng.FRandRange(320.f, 620.f);
+				Decal(Dust, Rng.FRandRange(-1150.f, 1150.f), Rng.FRandRange(-1150.f, 1150.f), Size, Size * Rng.FRandRange(0.4f, 0.7f),
+					Rng.FRandRange(0.f, 180.f), Floor);
+			}
+			for (int32 Index = 0; Index < 5; ++Index)
+			{
+				const float Size = Rng.FRandRange(150.f, 320.f);
+				Decal(Damp, Rng.FRandRange(-1150.f, 1150.f), Rng.FRandRange(-1150.f, 1150.f), Size, Size * Rng.FRandRange(0.6f, 0.95f),
+					Rng.FRandRange(0.f, 180.f), Floor);
+			}
+		}
 		UE_LOG(LogTemp, Display, TEXT("Dodge: %d wear decals on the court"), Count);
 	}
 }
@@ -357,6 +376,11 @@ void ADodgeGameMode::BuildArena()
 	auto SurfaceFor = [&](FName Slot, bool& bCastShadow) -> UMaterialInterface*
 	{
 		bCastShadow = true;
+		// The second look pass's paving (DodgeArenaLook): the photographed stone without its visible repeat.
+		if (UMaterialInterface* Court = DodgeArenaLook::CourtFloorSurface(Slot))
+		{
+			return Court;
+		}
 		for (const FTempleSurface& Surface : TempleSurfaces)
 		{
 			if (Slot != FName(Surface.Slot))

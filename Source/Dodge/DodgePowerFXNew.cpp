@@ -7,7 +7,9 @@
 #include "DodgeCharacter.h"
 #include "DodgeFX.h"
 #include "DodgeGameMode.h"
+#include "DodgeIcicle.h"
 #include "DodgeProjectile.h"
+#include "DodgeScore.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -15,11 +17,19 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/App.h"
 
 namespace
 {
+	/** Super Speed's afterimages: the trail's, and the one an outrun leaves where a blade went through (OnOutrun). */
+	constexpr float TrailGhostLife = 0.19f;
+	constexpr float TrailGhostPeak = 0.36f;
+	constexpr float OutrunGhostLife = 0.34f;
+	constexpr float OutrunGhostPeak = 0.5f;
+
 	const FLinearColor SpeedLime(0.72f, 1.f, 0.22f);
 	const FLinearColor SpeedPale(0.92f, 1.f, 0.75f);
 	const FLinearColor WaterTeal(0.4f, 1.f, 0.9f);
@@ -158,6 +168,8 @@ void ADodgePowerFX::BuildSpeedGhosts(USkeletalMeshComponent* Visible)
 		SpeedGhosts.Add(Ghost);
 		SpeedGhostMaterials.Add(Material);
 		SpeedGhostAge[Index] = 100.f;
+		SpeedGhostLife[Index] = TrailGhostLife;
+		SpeedGhostPeak[Index] = TrailGhostPeak;
 	}
 }
 
@@ -206,13 +218,15 @@ void ADodgePowerFX::UpdateSpeed(float DeltaSeconds, float RealDeltaSeconds, floa
 			Ghost->SetWorldTransform(Visible->GetComponentTransform());
 			Ghost->CopyPoseFromSkeletalComponent(Visible);
 			SpeedGhostAge[NextSpeedGhost] = 0.f;
+			SpeedGhostLife[NextSpeedGhost] = TrailGhostLife;
+			SpeedGhostPeak[NextSpeedGhost] = TrailGhostPeak;
 			NextSpeedGhost = (NextSpeedGhost + 1) % SpeedGhostCount;
 		}
 	}
 	for (int32 Index = 0; Index < SpeedGhosts.Num(); ++Index)
 	{
 		SpeedGhostAge[Index] += RealDeltaSeconds;
-		const float Life = 0.19f;
+		const float Life = SpeedGhostLife[Index] > 0.f ? SpeedGhostLife[Index] : TrailGhostLife;
 		if (SpeedGhostAge[Index] >= Life)
 		{
 			SetShown(SpeedGhosts[Index], false);
@@ -221,9 +235,11 @@ void ADodgePowerFX::UpdateSpeed(float DeltaSeconds, float RealDeltaSeconds, floa
 		SetShown(SpeedGhosts[Index], true);
 		if (SpeedGhostMaterials[Index])
 		{
+			// An outrun's ghost is left as the blade is already through it: the threat calming need not hide it.
+			const float Calm = Life > TrailGhostLife ? FMath::Max(ThreatCalm, 0.7f) : ThreatCalm;
 			SpeedGhostMaterials[Index]->SetScalarParameterValue(TEXT("Fade"),
 				// Faint while it still overlaps him (else he reads as tinted green), brightest once he has left it.
-				0.36f * Flicker * SpeedIntensity * ThreatCalm * FMath::Square(1.f - SpeedGhostAge[Index] / Life)
+				SpeedGhostPeak[Index] * Flicker * SpeedIntensity * Calm * FMath::Square(1.f - SpeedGhostAge[Index] / Life)
 					* FMath::SmoothStep(0.f, 0.07f, SpeedGhostAge[Index]));
 		}
 	}
@@ -238,6 +254,27 @@ void ADodgePowerFX::UpdateSpeed(float DeltaSeconds, float RealDeltaSeconds, floa
 			DodgeFX::Dust(this, Dodger->GetFeetLocation(), 2, 70.f, 0.55f, -Velocity);
 		}
 	}
+}
+
+void ADodgePowerFX::OnOutrun(const FVector& Where, const FVector& WeaponVelocity)
+{
+	// A ghost left now, where the blade is cutting through him: he is gone from it a moment later.
+	USkeletalMeshComponent* Visible = Skin.Get();
+	if (Visible && SpeedGhosts.Num() == SpeedGhostCount)
+	{
+		UPoseableMeshComponent* Ghost = SpeedGhosts[NextSpeedGhost];
+		Ghost->SetWorldTransform(Visible->GetComponentTransform());
+		Ghost->CopyPoseFromSkeletalComponent(Visible);
+		SpeedGhostAge[NextSpeedGhost] = 0.f;
+		SpeedGhostLife[NextSpeedGhost] = OutrunGhostLife;
+		SpeedGhostPeak[NextSpeedGhost] = OutrunGhostPeak;
+		NextSpeedGhost = (NextSpeedGhost + 1) % SpeedGhostCount;
+		SpeedGhostCountdown = 0.065f; // The trail's next ghost waits, so this one reads on its own.
+	}
+	// A few pale lime motes along the blade's line where it went through, and a breath of wind off it.
+	const FVector Along = WeaponVelocity.GetSafeNormal();
+	DodgeFX::Motes(this, Where, SpeedPale, 4, 22.f, 50.f, 0.55f, 0.35f);
+	DodgeFX::Motes(this, Where + Along * 45.f, SpeedLime, 3, 18.f, 40.f, 0.45f, 0.3f);
 }
 
 // ---- Still Water ----------------------------------------------------------------------------
@@ -606,5 +643,207 @@ void ADodgePowerFX::UpdateSkates(float DeltaSeconds, float Time)
 		SkateGlintCountdown = FMath::FRandRange(0.18f, 0.35f);
 		const FVector Foot = Bone(FMath::RandBool() ? TEXT("ball_l") : TEXT("ball_r"), Feet);
 		DodgeFX::Motes(this, Foot + FVector(0.f, 0.f, 4.f), SkateFrost, 1, 8.f, 50.f, 0.7f, 0.5f);
+	}
+}
+
+// ---- -DodgeOutrunTest: Super Speed's defence, checked in the real game -----------------------------------------
+
+void ADodgePowerFX::ThrowOutrunTestWeapon(const FVector& Side, float Distance)
+{
+	ADodgeCharacter* Dodger = Player.Get();
+	if (!Dodger)
+	{
+		return;
+	}
+	// Aimed at chest height where he will be when it arrives (he keeps running at the speed measured last frame).
+	const EDodgeProjectileType Type = EDodgeProjectileType::Shuriken;
+	const float Speed = ADodgeProjectile::GetBaseSpeed(Type);
+	FVector Aim = Dodger->GetActorLocation() + OutrunTestVelocity * (Distance / Speed);
+	Aim.Z = DodgeArena::FloorTopZ + ADodgeProjectile::GetFlightHeight(Type);
+	const FVector Start = Aim + Side.GetSafeNormal() * Distance;
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (ADodgeProjectile* Weapon = GetWorld()->SpawnActor<ADodgeProjectile>(ADodgeProjectile::StaticClass(), Start, (Aim - Start).Rotation(), Params))
+	{
+		Weapon->Launch(Type, (Aim - Start).GetSafeNormal() * Speed);
+	}
+	UE_LOG(LogTemp, Display, TEXT("DodgeOutrunTest: threw a shuriken from %.0f cm at him (moving %.0f cm/s, outrunning now %d)"), Distance,
+		OutrunTestVelocity.Size2D(), Dodger->IsOutrunning() ? 1 : 0);
+}
+
+void ADodgePowerFX::DropOutrunTestIcicle(float LandIn)
+{
+	ADodgeCharacter* Dodger = Player.Get();
+	if (!Dodger)
+	{
+		return;
+	}
+	// Right where he will be when it lands (running on at the speed measured last frame).
+	FVector Target = Dodger->GetActorLocation() + OutrunTestVelocity * LandIn;
+	Target.Z = DodgeArena::FloorTopZ;
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (ADodgeIcicle* Icicle = GetWorld()->SpawnActor<ADodgeIcicle>(ADodgeIcicle::StaticClass(), Target, FRotator::ZeroRotator, Params))
+	{
+		Icicle->Setup(Target, LandIn);
+	}
+	UE_LOG(LogTemp, Display, TEXT("DodgeOutrunTest: dropped an icicle on him, landing in %.1f s (moving %.0f cm/s)"), LandIn, OutrunTestVelocity.Size2D());
+}
+
+void ADodgePowerFX::RunOutrunTest(float RealDeltaSeconds)
+{
+	ADodgeCharacter* Dodger = Cast<ADodgeCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	ADodgeGameMode* GameMode = GetWorld()->GetAuthGameMode<ADodgeGameMode>();
+	APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+	if (!Dodger || !GameMode || !Controller)
+	{
+		return;
+	}
+	ShowcaseClock += RealDeltaSeconds;
+	const float WorldDelta = GetWorld()->GetDeltaSeconds();
+	if (WorldDelta > 0.f && !OutrunTestLast.IsZero())
+	{
+		OutrunTestVelocity = (Dodger->GetActorLocation() - OutrunTestLast) / WorldDelta;
+	}
+	OutrunTestLast = Dodger->GetActorLocation();
+	for (int32 Index = PendingShots.Num() - 1; Index >= 0; --Index)
+	{
+		if (ShowcaseClock >= PendingShots[Index])
+		{
+			TakeShowcaseShot(Controller);
+			PendingShots.RemoveAt(Index);
+		}
+	}
+	// He runs across the arena (+Y) from 1.0 s to 2.7 s, then stands still.
+	if (ShowcaseClock >= 1.f && ShowcaseClock < 2.7f)
+	{
+		Dodger->AddMovementInput(FVector(0.f, 1.f, 0.f), 1.f);
+	}
+	auto Report = [this](bool bOk, const FString& What)
+	{
+		UE_LOG(LogTemp, Display, TEXT("DodgeOutrunTest: %s: %s"), bOk ? TEXT("ok  ") : TEXT("FAIL"), *What);
+		bOutrunTestPassed &= bOk;
+	};
+	switch (OutrunTestStep)
+	{
+	case 0:
+		if (ShowcaseClock < 0.5f)
+		{
+			return;
+		}
+		GameMode->SetTitleShownForShowcase(false);
+		Dodger->SetGodMode(false);
+		Dodger->SetActorLocation(FVector(0.f, -1050.f, Dodger->GetActorLocation().Z));
+		Dodger->SetCameraAngle(-30.f, 90.f);
+		Dodger->SetCameraDistance(1100.f, false);
+		GameMode->SpawnShowcasePickup(EDodgePower::SuperSpeed, FVector(0.f, -1050.f, DodgeArena::FloorTopZ));
+		++OutrunTestStep;
+		break;
+	case 1:
+		if (ShowcaseClock < 1.9f)
+		{
+			return;
+		}
+		OutrunTestLives = Dodger->GetLives();
+		OutrunTestCount = Dodger->GetOutrunCount();
+		Report(GameMode->GetSpeedRemaining() > 0.f, FString::Printf(TEXT("Super Speed on (%.1f s left)"), GameMode->GetSpeedRemaining()));
+		Report(Dodger->IsOutrunning(), FString::Printf(TEXT("running at %.0f cm/s counts as outrunning"), Dodger->GetVelocity().Size2D()));
+		ThrowOutrunTestWeapon(FVector(1.f, 0.f, 0.f), 520.f);
+		QueueShots({ 0.3f, 0.36f, 0.42f, 0.5f, 0.62f });
+		if (GameMode->GetLevelNumber() == 2)
+		{
+			DropOutrunTestIcicle(0.6f); // Level 2: an icicle onto him as he runs (lands after the blade has passed).
+			QueueShots({ 0.6f, 0.68f });
+		}
+		++OutrunTestStep;
+		break;
+	case 2:
+		if (ShowcaseClock < 2.9f)
+		{
+			return;
+		}
+		{
+			const int32 Want = GameMode->GetLevelNumber() == 2 ? 2 : 1;
+			Report(Dodger->GetOutrunCount() == OutrunTestCount + Want, FString::Printf(TEXT("moving: the %s went through the afterimage (%d through)"),
+				Want == 2 ? TEXT("blade and the icicle") : TEXT("blade"), Dodger->GetOutrunCount() - OutrunTestCount));
+		}
+		Report(Dodger->GetLives() == OutrunTestLives && Dodger->GetCurrentMove() != EDodgeMove::Stagger,
+			FString::Printf(TEXT("moving: no life lost, no stagger (lives %d -> %d)"), OutrunTestLives, Dodger->GetLives()));
+		{
+			const FDodgeScoreEvent* Last = nullptr;
+			for (const FDodgeScoreEvent& Event : GameMode->GetScoreKeeper()->GetEvents())
+			{
+				if (Event.Title == TEXT("TOO FAST"))
+				{
+					Last = &Event;
+				}
+			}
+			Report(Last && Last->Points == UDodgeScoreKeeper::OutrunPoints, FString::Printf(TEXT("moving: scored TOO FAST (+%d)"), Last ? Last->Points : 0));
+		}
+		++OutrunTestStep;
+		break;
+	case 3:
+		if (ShowcaseClock < 3.9f)
+		{
+			return;
+		}
+		OutrunTestLives = Dodger->GetLives();
+		OutrunTestCount = Dodger->GetOutrunCount();
+		Report(GameMode->GetSpeedRemaining() > 1.f, FString::Printf(TEXT("still sped up (%.1f s left)"), GameMode->GetSpeedRemaining()));
+		Report(!Dodger->IsOutrunning() && Dodger->GetVelocity().Size2D() < 60.f,
+			FString::Printf(TEXT("standing still (%.0f cm/s): not outrunning"), Dodger->GetVelocity().Size2D()));
+		ThrowOutrunTestWeapon(FVector(1.f, 0.f, 0.f), 520.f);
+		QueueShots({ 0.32f, 0.4f, 0.55f });
+		++OutrunTestStep;
+		break;
+	case 4:
+		if (ShowcaseClock < 4.9f)
+		{
+			return;
+		}
+		Report(Dodger->GetOutrunCount() == OutrunTestCount, TEXT("standing: nothing went through an afterimage"));
+		Report(Dodger->GetLives() == OutrunTestLives - 1, FString::Printf(TEXT("standing: the blade hit (lives %d -> %d)"), OutrunTestLives, Dodger->GetLives()));
+		++OutrunTestStep;
+		if (GameMode->GetLevelNumber() != 2)
+		{
+			OutrunTestStep = 7; // Level 1 has no icicles.
+		}
+		break;
+	case 5:
+		// Level 2: once the hit's grace has passed, an icicle onto him standing still. It must hit.
+		if (ShowcaseClock < 6.0f)
+		{
+			return;
+		}
+		OutrunTestLives = Dodger->GetLives();
+		OutrunTestCount = Dodger->GetOutrunCount();
+		Report(!Dodger->IsOutrunning() && !Dodger->IsInvulnerable(), TEXT("standing again, no grace left: not outrunning"));
+		DropOutrunTestIcicle(0.6f);
+		QueueShots({ 0.58f, 0.66f });
+		++OutrunTestStep;
+		break;
+	case 6:
+		if (ShowcaseClock < 7.1f)
+		{
+			return;
+		}
+		Report(Dodger->GetOutrunCount() == OutrunTestCount, TEXT("standing: the icicle did not go through an afterimage"));
+		Report(Dodger->GetLives() == OutrunTestLives - 1, FString::Printf(TEXT("standing: the icicle hit (lives %d -> %d)"), OutrunTestLives, Dodger->GetLives()));
+		++OutrunTestStep;
+		break;
+	case 7:
+		UE_LOG(LogTemp, Display, TEXT("DodgeOutrunTest: %s"), bOutrunTestPassed ? TEXT("PASS") : TEXT("FAIL"));
+		QuitAt = ShowcaseClock + 0.7f;
+		++OutrunTestStep;
+		break;
+	case 8:
+		if (ShowcaseClock >= QuitAt)
+		{
+			Controller->ConsoleCommand(TEXT("quit"));
+			++OutrunTestStep;
+		}
+		break;
+	default:
+		break;
 	}
 }

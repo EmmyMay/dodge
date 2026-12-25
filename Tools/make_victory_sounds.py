@@ -97,6 +97,9 @@ def place(track, sound, at, gain):
             track[start + i] += x * gain
 
 
+WRITTEN = []
+
+
 def save(name, samples, peak=0.89):
     fade = int(0.003 * RATE)
     for i in range(min(fade, len(samples))):
@@ -110,6 +113,7 @@ def save(name, samples, peak=0.89):
         f.setframerate(RATE)
         f.writeframes(b"".join(struct.pack("<h", int(32767 * x * peak / top)) for x in samples))
     print("%-12s %.2f s" % (name, len(samples) / RATE))
+    WRITTEN.append(name)
 
 
 # The sting: the drum lands, the koto runs up a pentatonic scale (D, E, A, B, D), and a bell rings out on top of it.
@@ -131,3 +135,12 @@ place(chime, bell(0.9, 1567.98, 3.4), 0.0, 0.7)
 place(chime, bell(0.6, 2349.3, 5.0), 0.0, 0.2)
 place(chime, shimmer(0.35), 0.0, 0.05)
 save("S_Star", chime)
+
+
+# Clean and level what was written: Tools/make_real_sounds.py master() (silence, clicks, and the loudness from its MIX
+# table, the one place every sound's level is set).
+import sys  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import make_real_sounds  # noqa: E402
+for written in WRITTEN:
+    make_real_sounds.master(os.path.join(OUT, written + ".wav"), True)

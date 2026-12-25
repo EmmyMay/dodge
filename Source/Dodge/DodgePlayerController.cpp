@@ -1216,19 +1216,21 @@ void ADodgePlayerController::RunShowcase(ADodgeCharacter* Dodger, float RealDelt
 		{ 2.1f, 87 }, { 2.2f, 87 }, { 2.3f, 90 }, { 2.4f, 87 }, { 2.5f, 90 }, { 2.6f, 87 }, { 2.7f, 90 }, // Shuriken, kunai, skimmer off
 		{ 2.8f, 87 }, { 2.9f, 90 }, { 3.1f, 2 },                                  // Fuma off: refused, the last weapon
 		{ 3.3f, 87 }, { 3.4f, 88 }, { 3.5f, 87 }, { 3.6f, 87 },                   // Rate FAST; ninjas; icicles (on)
-		{ 3.7f, 87 }, { 3.8f, 88 }, { 3.9f, 88 }, { 4.0f, 87 }, { 4.1f, 90 }, { 4.4f, 2 }, // 50% speed; no damage on
+		{ 3.7f, 87 }, { 3.75f, 87 }, { 3.8f, 88 }, { 3.85f, 88 },                // Power-ups BOTH; drop rate 4X (25 Dec 2026)
+		{ 3.9f, 87 }, { 3.95f, 88 }, { 4.0f, 88 }, { 4.05f, 87 }, { 4.1f, 90 }, { 4.4f, 2 }, // 50% speed; no damage on
 		{ 4.5f, 100 }, { 4.8f, 2 },                                               // The mouse
 		{ 5.0f, 101 },                                                            // START (OPTIONS)
 		{ 6.2f, 2 }, { 7.0f, 4 }, { 7.6f, 2 }, { 9.8f, 5 }, { 10.4f, 2 },         // Practice at 50%: slide, roll (moves take twice as long)
 		{ 11.4f, 6 }, { 12.0f, 2 }, { 13.6f, 30 }, { 14.2f, 2 },                  // Jump, hurricane kick
 		{ 15.8f, 21 }, { 16.4f, 2 }, { 18.0f, 14 }, { 18.6f, 2 }, { 20.2f, 12 }, { 20.7f, 12 }, { 21.2f, 2 }, // Flick, cartwheel, jump + backflip
 		{ 22.0f, 59 }, { 22.6f, 2 },                                              // The practice menu
-		{ 22.7f, 87 }, { 22.8f, 87 }, { 22.9f, 87 }, { 23.0f, 90 }, { 23.6f, 92 }, { 24.0f, 2 }, // GIVE POWER-UP: Ice Skates
+		{ 22.7f, 87 }, { 22.75f, 87 }, { 22.8f, 87 }, { 22.85f, 87 }, { 22.9f, 87 }, { 23.0f, 90 }, // GIVE POWER-UP
+		{ 23.6f, 92 }, { 23.7f, 92 }, { 23.8f, 65 }, { 23.9f, 88 }, { 24.0f, 2 }, // Cloud Step's DROPS off; Ice Skates
 		{ 24.1f, 90 }, { 25.6f, 2 }, { 26.4f, 2 },                                // On the ice with skates
-		{ 27.2f, 59 }, { 27.3f, 87 }, { 27.4f, 87 }, { 27.5f, 87 }, { 27.6f, 87 }, { 27.7f, 90 }, { 28.4f, 2 }, // MOVE DRILLS
+		{ 27.2f, 59 }, { 27.3f, 87 }, { 27.35f, 87 }, { 27.4f, 87 }, { 27.45f, 87 }, { 27.5f, 87 }, { 27.6f, 87 }, { 27.7f, 90 }, { 28.4f, 2 }, // MOVE DRILLS
 		{ 28.5f, 65 }, { 29.0f, 2 }, { 29.1f, 53 },                               // The other device's buttons; back
 		{ 29.2f, 102 }, { 29.3f, 102 }, { 29.4f, 90 }, { 30.0f, 2 }, { 30.1f, 53 }, // PRACTICE OPTIONS from the menu
-		{ 30.2f, 102 }, { 30.5f, 90 }, { 31.6f, 2 },                             // STOP THROWING (the menu stays open)
+		{ 30.2f, 102 }, { 30.25f, 102 }, { 30.3f, 102 }, { 30.5f, 90 }, { 31.6f, 2 }, // STOP THROWING (the menu stays open)
 		{ 31.7f, 60 }, { 32.6f, 2 },                                              // Resume: THROWING OFF in the pill
 		{ 33.0f, 104 }, { 34.2f, 2 },                                             // Throwing back on (the B key's toggle)
 		{ 34.6f, 7 },

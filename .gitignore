@@ -23,3 +23,18 @@ Marketing/*.mp4
 *.log
 *.tmp
 __pycache__/
+
+# Licensed third-party assets: kept on disk, never published.
+# Their licenses (Fab Standard License / Megascans, Adobe Mixamo, Epic content,
+# Sonniss GDC bundle) don't allow redistributing the files themselves.
+# See README.md for where to get them.
+Content/Characters/
+Content/Dodge/Animations/
+Content/Dodge/Fab/
+Content/Dodge/Mixamo/
+Content/Dodge/Ninja/
+Content/Dodge/Player/
+Content/Dodge/Sounds/
+Content/Dodge/Music/
+Content/Dodge/Level2/Sounds/
+SoundSource/
