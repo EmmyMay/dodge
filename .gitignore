@@ -38,3 +38,6 @@ Content/Dodge/Sounds/
 Content/Dodge/Music/
 Content/Dodge/Level2/Sounds/
 SoundSource/
+
+# Packaged builds for playtesters
+Builds/
