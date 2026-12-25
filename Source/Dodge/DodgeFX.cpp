@@ -1,7 +1,10 @@
 #include "DodgeFX.h"
 
 #include "DodgeGameMode.h"
+#include "DodgeIcicle.h"
+#include "DodgeProjectile.h"
 #include "Camera/PlayerCameraManager.h"
+#include "EngineUtils.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -284,9 +287,10 @@ void DodgeFX::Flash(const UObject* WorldContext, const FVector& At, const FLinea
 	if (ADodgeBurst* Burst = SpawnBurst(WorldContext, At))
 	{
 		// A soft ball of light, warm at its heart, swelling quickly then slowly.
-		ADodgeBurst::FPiece& Piece = Burst->AddGlow(SphereMesh(), Color, At, FVector::ZeroVector, Life, 1.5f, 2.3f, 0.2f);
-		Piece.StartScale = FVector(Size * 0.005f);
-		Piece.EndScale = FVector(Size * 0.013f);
+		// Kept modest (it used to be brighter and bigger): a flash must never wash over a weapon flying past.
+		ADodgeBurst::FPiece& Piece = Burst->AddGlow(SphereMesh(), Color, At, FVector::ZeroVector, Life * 0.85f, 1.05f, 2.3f, 0.15f);
+		Piece.StartScale = FVector(Size * 0.0045f);
+		Piece.EndScale = FVector(Size * 0.011f);
 		Piece.bEaseOut = true;
 	}
 }
@@ -305,7 +309,9 @@ void DodgeFX::Shockwave(const UObject* WorldContext, const FVector& At, const FV
 		return;
 	}
 	const FVector Up = Normal.IsNearlyZero() ? FVector::UpVector : Normal.GetSafeNormal();
-	ADodgeBurst::FPiece& Piece = Burst->AddGlow(GlowRingMesh(), Color, At, FVector::ZeroVector, Life, 1.6f * Brightness, Sharpness * 0.6f, 0.15f);
+	// Rings on the floor sit right where the skimmers fly: a fine, quick line, not a bright band.
+	ADodgeBurst::FPiece& Piece = Burst->AddGlow(GlowRingMesh(), Color, At, FVector::ZeroVector, Life * 0.8f, 0.95f * Brightness,
+		Sharpness * 0.6f, 0.1f);
 	Piece.Rotation = FRotationMatrix::MakeFromZ(Up).Rotator();
 	// The ring mesh is 50 across its middle; it stays thin across Normal and spreads in its own plane.
 	const float From = FMath::Max(Radius * 0.15f, 10.f) / 50.f;
@@ -328,8 +334,8 @@ void DodgeFX::Motes(const UObject* WorldContext, const FVector& At, const FLinea
 		const FVector Offset = FMath::VRand() * FMath::FRandRange(0.f, Spread);
 		const FVector Velocity(FMath::FRandRange(-20.f, 20.f), FMath::FRandRange(-20.f, 20.f), Rise * FMath::FRandRange(0.6f, 1.3f));
 		const FLinearColor MoteColor = FMath::FRand() < 0.3f ? FMath::Lerp(Color, FLinearColor::White, 0.6f) : Color;
-		ADodgeBurst::FPiece& Piece = Burst->AddGlow(SphereMesh(), MoteColor, At + Offset, Velocity, Life * FMath::FRandRange(0.7f, 1.3f),
-			3.5f, 1.2f, 0.6f);
+		ADodgeBurst::FPiece& Piece = Burst->AddGlow(SphereMesh(), MoteColor, At + Offset, Velocity, Life * FMath::FRandRange(0.6f, 1.1f),
+			2.4f, 1.2f, 0.5f);
 		const float Scale = 0.045f * Size * FMath::FRandRange(0.7f, 1.3f);
 		Piece.StartScale = FVector(Scale);
 		Piece.EndScale = FVector(Scale * 0.3f);
@@ -352,7 +358,7 @@ void DodgeFX::Gather(const UObject* WorldContext, const FVector& From, USceneCom
 	{
 		const FVector Out = FMath::VRand() * FMath::FRandRange(250.f, 520.f) + FVector(0.f, 0.f, 220.f);
 		const FLinearColor MoteColor = FMath::FRand() < 0.35f ? FMath::Lerp(Color, FLinearColor::White, 0.6f) : Color;
-		ADodgeBurst::FPiece& Piece = Burst->AddGlow(SphereMesh(), MoteColor, From, Out, FMath::FRandRange(0.7f, 1.0f), 4.f, 0.9f, 0.6f);
+		ADodgeBurst::FPiece& Piece = Burst->AddGlow(SphereMesh(), MoteColor, From, Out, FMath::FRandRange(0.7f, 1.0f), 3.f, 0.9f, 0.5f);
 		const float Scale = 0.06f * Size * FMath::FRandRange(0.7f, 1.2f);
 		Piece.StartScale = FVector(Scale);
 		Piece.EndScale = FVector(Scale * 0.6f);
@@ -379,6 +385,14 @@ void DodgeFX::Smoke(const UObject* WorldContext, const FVector& At, int32 Count,
 	if (!Burst)
 	{
 		return;
+	}
+	// A quick puff (a clone appearing, a cloud step, a wisp) is thinner, smaller and shorter than it was, so it never
+	// hangs as a curtain in front of the next weapon; the long smoke round blinded ninjas (seconds) keeps its body.
+	if (Life < 2.5f)
+	{
+		Opacity *= 0.6f;
+		Size *= 0.8f;
+		Life *= 0.75f;
 	}
 	for (int32 Index = 0; Index < Count; ++Index)
 	{
@@ -663,7 +677,12 @@ void ADodgeBurst::UpdatePiece(FPiece& Piece)
 		// Hold most of the brightness, then drop off at the end.
 		const float Out = Piece.Hold > 0.f ? FMath::Clamp((T - Piece.Hold) / (1.f - Piece.Hold), 0.f, 1.f) : T;
 		const float In = Piece.FadeIn > 0.f ? FMath::Clamp(T / Piece.FadeIn, 0.f, 1.f) : 1.f;
-		const float Fade = Piece.StartFade * (1.f - Out * Out) * In;
+		float Fade = Piece.StartFade * (1.f - Out * Out) * In;
+		// Never over a weapon: thinned where it would sit across one from the camera's view.
+		if (UDodgeFXPool* Pool = UDodgeFXPool::Get(this); Pool && !Pool->HasNoThreats())
+		{
+			Fade *= Pool->GetThreatClearance(Piece.Location, 50.f * Scale.GetMax());
+		}
 		Piece.Material->SetScalarParameterValue(Piece.FadeParameter, Fade);
 	}
 }
@@ -834,6 +853,121 @@ void UDodgeFXPool::ReleaseMesh(UStaticMeshComponent* Mesh, UMaterialInstanceDyna
 	List.Meshes.Add(Mesh);
 	List.Materials.Add(Material);
 	++FreeMeshCount;
+}
+
+// ---- Keeping the threats clear ----------------------------------------------------------------------
+
+namespace
+{
+	/** The faintest an effect gets over a weapon, and how far (cm, at the weapon's distance) the fade reaches past it. */
+	constexpr float MinClearance = 0.2f;
+	constexpr float ClearanceFeather = 90.f;
+	/** A threat this near the player (cm, edge to body centre) counts fully for ThreatNearPlayer; past Far, not at all. */
+	constexpr float NearPlayerFull = 160.f;
+	constexpr float NearPlayerFar = 520.f;
+}
+
+float DodgeFX::ThreatClearance(const UObject* WorldContext, const FVector& At, float Radius)
+{
+	UDodgeFXPool* Pool = UDodgeFXPool::Get(WorldContext);
+	return Pool ? Pool->GetThreatClearance(At, Radius) : 1.f;
+}
+
+float DodgeFX::ThreatNearPlayer(const UObject* WorldContext)
+{
+	UDodgeFXPool* Pool = UDodgeFXPool::Get(WorldContext);
+	return Pool ? Pool->GetThreatNearPlayer() : 0.f;
+}
+
+void UDodgeFXPool::RefreshThreats()
+{
+	if (ThreatFrame == GFrameCounter)
+	{
+		return;
+	}
+	ThreatFrame = GFrameCounter;
+	Threats.Reset();
+	NearPlayer = 0.f;
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	const APlayerCameraManager* Camera = UGameplayStatics::GetPlayerCameraManager(World, 0);
+	if (!Camera)
+	{
+		return;
+	}
+	ThreatCamera = Camera->GetCameraLocation();
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(World, 0);
+	const FVector PlayerAt = Player ? Player->GetActorLocation() : FVector(BIG_NUMBER);
+	auto Note = [this, &PlayerAt](const FVector& Location, float Radius, bool bFlat)
+	{
+		Threats.Add({ Location, Radius });
+		const float Gap = (bFlat ? FVector::Dist2D(Location, PlayerAt) : FVector::Dist(Location, PlayerAt)) - Radius;
+		NearPlayer = FMath::Max(NearPlayer, 1.f - FMath::SmoothStep(NearPlayerFull, NearPlayerFar, Gap));
+	};
+	if (const ADodgeGameMode* GameMode = World->GetAuthGameMode<ADodgeGameMode>())
+	{
+		for (const TWeakObjectPtr<ADodgeProjectile>& Entry : GameMode->GetProjectiles())
+		{
+			const ADodgeProjectile* Weapon = Entry.Get();
+			if (IsValid(Weapon) && Weapon->IsIncoming())
+			{
+				Note(Weapon->GetActorLocation(), ADodgeProjectile::GetRadius(Weapon->GetType()) * 1.35f, false);
+			}
+		}
+		if (GameMode->GetLevelNumber() == 2)
+		{
+			for (TActorIterator<ADodgeIcicle> It(World); It; ++It)
+			{
+				if (It->GetSecondsToLand() >= 0.f)
+				{
+					Note(It->GetTarget(), It->GetRingRadius(), true);
+				}
+			}
+		}
+	}
+}
+
+bool UDodgeFXPool::HasNoThreats()
+{
+	RefreshThreats();
+	return Threats.IsEmpty();
+}
+
+float UDodgeFXPool::GetThreatNearPlayer()
+{
+	RefreshThreats();
+	return NearPlayer;
+}
+
+float UDodgeFXPool::GetThreatClearance(const FVector& At, float Radius)
+{
+	RefreshThreats();
+	float Clear = 1.f;
+	const FVector ToEffect = At - ThreatCamera;
+	for (const FThreat& Threat : Threats)
+	{
+		const FVector ToThreat = Threat.Location - ThreatCamera;
+		const float Depth = ToThreat.Size();
+		if (Depth < 1.f)
+		{
+			continue;
+		}
+		const FVector Sight = ToThreat / Depth;
+		const float Along = FVector::DotProduct(ToEffect, Sight);
+		if (Along < 10.f)
+		{
+			continue; // Behind the camera.
+		}
+		// How far off the line of sight to the threat the effect's edge is, measured at the threat's distance (so
+		// a puff close to the lens counts as big as it looks).
+		const float Scale = Depth / Along;
+		const float Off = (ToEffect - Sight * Along).Size() * Scale - Radius * Scale - Threat.Radius;
+		Clear = FMath::Min(Clear, FMath::Lerp(MinClearance, 1.f, FMath::SmoothStep(0.f, ClearanceFeather, Off)));
+	}
+	return Clear;
 }
 
 ADodgeBurst* UDodgeFXPool::AcquireBurst(const FVector& At)

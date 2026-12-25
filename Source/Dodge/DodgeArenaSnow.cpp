@@ -12,6 +12,7 @@
 #include "DodgePlayerController.h"
 #include "DodgeIcicle.h"
 #include "DodgeLauncher.h"
+#include "DodgeArenaLook.h"
 #include "DodgeShadowClone.h"
 #include "DodgeSurface.h"
 #include "ProceduralMeshComponent.h"
@@ -117,6 +118,11 @@ namespace
 		{ .Slot = TEXT("Kerb"), .Color = FLinearColor(0.75f, 0.8f, 0.9f), .Roughness = 0.82f, .Maps = SnowStoneMaps, .UVScale = 0.9f,
 			.Desaturation = 0.72f, .Macro = 0.3f, .VertexColor = 1.f, .SnowSlope = 0.5f, .SnowNoise = 0.5f, .SnowNoiseScale = 80.f,
 			.SnowThreshold = 0.3f, .SnowCavity = 0.3f },
+		// The arena-look pass (Tools/make_arena_look.py, Snow_Courtyard): level 1's flush frame of dark flags and the
+		// medallion, here old stone showing through the snow in patches, swept clear in places by the wind.
+		{ .Slot = TEXT("Border"), .Color = FLinearColor(0.42f, 0.46f, 0.56f), .Roughness = 0.6f, .Mottle = 0.2f, .MottleScale = 300.f,
+			.Maps = SnowStoneMaps, .UVScale = 0.85f, .Desaturation = 0.8f, .Macro = 0.3f, .VertexColor = 1.f, .SnowSlope = 0.35f,
+			.SnowNoise = 0.85f, .SnowNoiseScale = 110.f, .SnowThreshold = 0.5f, .SnowContrast = 4.f, .SnowCavity = 0.4f, .SnowSparkle = 1.f },
 		{ .Slot = TEXT("Rope"), .Color = FLinearColor(0.3f, 0.24f, 0.12f), .Roughness = 0.92f, .Mottle = 0.2f, .MottleScale = 10.f,
 			.Snow = 0.8f, .SnowSlope = 0.55f, .SnowNoiseScale = 40.f, .SnowThreshold = 0.45f },
 		{ .Slot = TEXT("Paper"), .Color = FLinearColor(0.8f, 0.8f, 0.78f), .Roughness = 0.9f, .Snow = 0.f },
@@ -442,6 +448,11 @@ void ADodgeGameMode::BuildSnowArena()
 	for (const TCHAR* Piece : { TEXT("Temple_Walls"), TEXT("Temple_Land"), TEXT("Temple_Forest"), TEXT("Temple_Mountains") })
 	{
 		SpawnPiece(SnowLevelMesh(*FString::Printf(TEXT("/Game/Dodge/Temple/%s.%s"), Piece, Piece)), FTransform::Identity, NAME_None);
+	}
+	// The flush stone frame and medallion (as level 1's), a hair lower than there so the ice patches always lie over it.
+	if (DodgeArenaLook::IsEnabled())
+	{
+		SpawnPiece(SnowLevelMesh(TEXT("/Game/Dodge/Temple/Snow_Courtyard.Snow_Courtyard")), FTransform(FVector(0.f, 0.f, -0.2f)), NAME_None);
 	}
 	BuildIcePatches(IceMaterial);
 	// Mist in the valleys, moonlit.
@@ -1235,8 +1246,8 @@ void ADodgeGameMode::UpdateArenaTour(float RealDeltaSeconds)
 	ArenaTourClock += RealDeltaSeconds;
 
 	// Actions: 0 start the round (god mode), 1 screenshot, 2 camera, 3 icicles round the player, 4 HUD off, 5 HUD on,
-	// 6 quit, 7 a scatter of icicles ahead.
-	struct FTourStep { float Time; int32 Action; float Pitch, Yaw, Distance; };
+	// 6 quit, 7 a scatter of icicles ahead, 8 James moved to (X, Y) (close looks at the throwers and their pedestals).
+	struct FTourStep { float Time; int32 Action; float Pitch, Yaw, Distance, X, Y; };
 	static const FTourStep Steps[] = {
 		{ 0.5f, 0 },
 		{ 2.2f, 1 },                                   // Game camera: "LEVEL 2" banner
@@ -1254,7 +1265,10 @@ void ADodgeGameMode::UpdateArenaTour(float RealDeltaSeconds)
 		{ 11.5f, 2, -40.f, 0.f, 1250.f },               // Back to the game camera, wave 1 under way
 		{ 14.5f, 7 }, { 15.1f, 1 }, { 15.5f, 1 },
 		{ 18.f, 1 }, { 21.f, 1 }, { 24.f, 1 }, { 27.f, 1 },
-		{ 28.f, 6 },
+		// Close on the throwers: two pedestals ahead, then the far corner from low down, HUD off.
+		{ 27.2f, 4 }, { 27.3f, 8, 0.f, 0.f, 0.f, 900.f, 150.f }, { 27.35f, 2, -10.f, 30.f, 380.f }, { 28.2f, 1 },
+		{ 28.3f, 8, 0.f, 0.f, 0.f, 150.f, 900.f }, { 28.35f, 2, -10.f, 60.f, 380.f }, { 29.2f, 1 },
+		{ 29.4f, 6 },
 	};
 	// -DodgeTourNoShots: the same tour without screenshots (for timing frames).
 	static const bool bNoShots = FParse::Param(FCommandLine::Get(), TEXT("DodgeTourNoShots"));
@@ -1292,6 +1306,9 @@ void ADodgeGameMode::UpdateArenaTour(float RealDeltaSeconds)
 		case 4: if (Controller->GetHUD()) { Controller->GetHUD()->bShowHUD = false; } break;
 		case 5: if (Controller->GetHUD()) { Controller->GetHUD()->bShowHUD = true; } break;
 		case 6: Controller->ConsoleCommand(TEXT("quit")); break;
+		case 8:
+			Player->SetActorLocation(FVector(Step.X, Step.Y, Player->GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
+			break;
 		case 7:
 			for (int32 Index = 0; Index < 4; ++Index)
 			{

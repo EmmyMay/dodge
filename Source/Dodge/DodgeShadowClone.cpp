@@ -55,7 +55,7 @@ void ADodgeShadowClone::Setup(USkeletalMeshComponent* Source, const FVector& InA
 	{
 		RimMaterial = UMaterialInstanceDynamic::Create(Aura, this);
 		RimMaterial->SetVectorParameterValue(TEXT("Color"), CloneRim);
-		RimMaterial->SetScalarParameterValue(TEXT("Glow"), 0.9f);
+		RimMaterial->SetScalarParameterValue(TEXT("Glow"), 0.45f);
 		RimMaterial->SetScalarParameterValue(TEXT("RimPower"), 3.6f);
 		RimMaterial->SetScalarParameterValue(TEXT("Core"), 0.02f);
 		RimMaterial->SetScalarParameterValue(TEXT("BandAmount"), 0.35f);

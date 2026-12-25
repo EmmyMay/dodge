@@ -1,5 +1,6 @@
 #include "DodgeLauncher.h"
 
+#include "DodgeArenaLook.h"
 #include "DodgeFX.h"
 #include "DodgeGameMode.h"
 #include "DodgeNinjaAnimInstance.h"
@@ -75,6 +76,11 @@ ADodgeLauncher::ADodgeLauncher()
 	Pedestal->SetRelativeScale3D(FVector(1.4f, 1.4f, (PedestalHeight - 14.f) / 100.f));
 	PedestalBand = MakeLayer(TEXT("PedestalBand"), PedestalHeight - 11.f, FVector(126.f, 126.f, 6.f));
 	PedestalTop = MakeLayer(TEXT("PedestalTop"), PedestalHeight - 4.f, FVector(132.f, 132.f, 8.f));
+	PedestalModel = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PedestalModel"));
+	PedestalModel->SetupAttachment(RootComponent);
+	PedestalModel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	PedestalModel->SetGenerateOverlapEvents(false);
+	PedestalModel->SetHiddenInGame(true);
 
 	Ninja = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Ninja"));
 	Ninja->SetupAttachment(RootComponent);
@@ -133,6 +139,8 @@ void ADodgeLauncher::BeginPlay()
 		PedestalMaterial->SetScalarParameterValue(TEXT("Roughness"), 0.35f);
 		PedestalMaterial->SetScalarParameterValue(TEXT("Metallic"), 1.f);
 	}
+
+	ApplyLook();
 
 	// The knock-out glints: tiny four-point stars, alternately gold and warm white, on a hair-thin ember orbit.
 	// Additive and kept dim: the scene's exposure is high, and they should glint, not glare.
@@ -404,6 +412,8 @@ void ADodgeLauncher::StartThrowAnimation(float StartAt)
 {
 	// Blended in from the stance (no snap), however far into the throw a short wind-up has to start it.
 	UAnimSequenceBase* Throw = Cast<UAnimSequenceBase>(ThrowAnimation);
+	// The throw runs at its own tempo whatever the rank's idle does, so the release stays on the beat.
+	Ninja->GlobalAnimRateScale = 1.f;
 	if (UAnimInstance* Animation = Ninja->GetAnimInstance(); Animation && Throw)
 	{
 		Animation->PlaySlotAnimationAsDynamicMontage(Throw, ThrowSlot, StartAt > 0.3f ? 0.12f : 0.22f, 0.4f, 1.f, 1, -1.f,
@@ -418,6 +428,7 @@ void ADodgeLauncher::ReturnToIdle()
 	{
 		Animation->StopSlotAnimation(0.45f, ThrowSlot);
 	}
+	Ninja->GlobalAnimRateScale = IdleRate;
 }
 
 void ADodgeLauncher::UpdateLook(float DeltaSeconds)
@@ -462,7 +473,7 @@ void ADodgeLauncher::UpdateLook(float DeltaSeconds)
 	if (UDodgeNinjaAnimInstance* Animation = Cast<UDodgeNinjaAnimInstance>(Ninja->GetAnimInstance()))
 	{
 		Animation->LookYaw = LookYaw;
-		Animation->BendBack = Bend + Flinch;
+		Animation->BendBack = Bend + Flinch + Posture;
 	}
 }
 
@@ -520,4 +531,64 @@ void ADodgeLauncher::Fire()
 	const FLinearColor Color = ADodgeProjectile::GetColor(PendingType);
 	DodgeFX::Flash(this, Start, Color, 70.f, 0.12f);
 	DodgeFX::Sparks(this, Start, Direction, Color, 5, 500.f, 0.7f);
+}
+
+void ADodgeLauncher::ApplyLook()
+{
+	if (!DodgeArenaLook::IsEnabled())
+	{
+		return;
+	}
+	const ADodgeGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<ADodgeGameMode>() : nullptr;
+	const int32 Level = GameMode ? GameMode->GetLevelNumber() : 1;
+	const int32 Slot = DodgeArenaLook::RingSlotAt(GetActorLocation());
+
+	// The pedestal: the level's carved model over the (now hidden) collision block, the warning band in its Band slot.
+	const DodgeArenaLook::FNinjaLook& Look = DodgeArenaLook::NinjaLookFor(Level, Slot);
+	if (UStaticMesh* Model = DodgeArenaLook::PedestalMesh(Level))
+	{
+		PedestalModel->SetStaticMesh(Model);
+		PedestalModel->SetRelativeLocation(FVector::ZeroVector);
+		const TArray<FStaticMaterial>& Slots = Model->GetStaticMaterials();
+		for (int32 Index = 0; Index < Slots.Num(); ++Index)
+		{
+			FName SlotName = Slots[Index].MaterialSlotName;
+			if (Look.bMasterPlinth && SlotName == FName(TEXT("PedLacquer")))
+			{
+				SlotName = FName(TEXT("PedLacquerBlack"));
+			}
+			UMaterialInterface* Material = SlotName == FName(TEXT("Band")) ? static_cast<UMaterialInterface*>(PedestalMaterial)
+				: DodgeArenaLook::PedestalSurface(Level, SlotName);
+			if (Material)
+			{
+				PedestalModel->SetMaterial(Index, Material);
+			}
+		}
+		PedestalModel->SetHiddenInGame(false);
+		// The block keeps its collision; only its look goes.
+		Pedestal->SetVisibility(false);
+		PedestalTop->SetVisibility(false);
+		PedestalBand->SetVisibility(false);
+	}
+
+	// The thrower's rank: its colours, size, stance and idle tempo, and where in its idle it starts, so no two move
+	// together.
+	if (UMaterialInterface* Suit = DodgeArenaLook::NinjaMaterial(Level, Slot))
+	{
+		for (int32 Index = 0; Index < Ninja->GetNumMaterials(); ++Index)
+		{
+			Ninja->SetMaterial(Index, Suit);
+		}
+	}
+	Ninja->SetRelativeScale3D(FVector(Look.Scale));
+	Posture = Look.Posture;
+	IdleRate = Look.IdleRate;
+	Ninja->GlobalAnimRateScale = IdleRate;
+	if (Ninja->GetAnimInstance())
+	{
+		// Each thrower a different way into its loop (the idle clip is 3.3 s).
+		const float Offset = 0.41f * Slot + FMath::FRandRange(0.f, 0.35f);
+		Ninja->TickAnimation(Offset, false);
+	}
+	UE_LOG(LogTemp, Verbose, TEXT("Dodge thrower %d: %s"), Slot, Look.Name);
 }

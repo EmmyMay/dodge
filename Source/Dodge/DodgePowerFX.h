@@ -233,6 +233,10 @@ private:
 	float LastSkates = 0.f;
 	float SkateGlintCountdown = 0.f;
 
+	/** 1 normally, down to about 0.35 while a weapon is about to pass him (DodgeFX::ThreatNearPlayer), eased: everything
+	 *  worn on James dims so the blade is the brightest thing near him. */
+	float ThreatCalm = 1.f;
+
 	// Aura blend: the colour and strength it is heading for, and a short flash on top.
 	FLinearColor AuraColor = FLinearColor::Black;
 	float AuraStrength = 0.f;

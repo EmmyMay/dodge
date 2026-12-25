@@ -1261,7 +1261,7 @@ void ADodgeCharacter::PerfectDodge(const AActor* Weapon, const FVector& Velocity
 	}
 	AddCameraKick(Velocity, 7.f, 3.5f);
 	AddCameraTrauma(0.14f);
-	FringeKick = 3.f;
+	FringeKick = 1.f;
 	// A pale flick of sparks where the edge went by.
 	DodgeFX::Sparks(this, Weapon->GetActorLocation(), Velocity.GetSafeNormal(), FLinearColor(1.f, 0.9f, 0.72f) * 0.8f, 6, 420.f, 0.35f);
 }

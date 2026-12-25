@@ -2,12 +2,14 @@
 // Kept apart from DodgeGameMode.cpp (rules, waves, scoring, power-ups) so the two can be worked on separately.
 #include "DodgeGameMode.h"
 #include "DodgeAmbience.h"
+#include "DodgeArenaLook.h"
 #include "DodgeCharacter.h"
 #include "DodgeFX.h"
 #include "DodgeHUD.h"
 #include "DodgeLauncher.h"
 #include "DodgePlayerController.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/DecalComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
@@ -103,6 +105,13 @@ namespace
 			.Maps = TEXT("/Game/Dodge/Fab/shrine_roof_top/Textures/Modular_Shrine_Roof_Top_wkkmfaodw_Mid_2K_"), .bTwoSided = true },
 		{ .Slot = TEXT("RoofApex"), .Color = FLinearColor(1.f, 1.f, 1.f), .Roughness = 0.6f,
 			.Maps = TEXT("/Game/Dodge/Fab/shrine_roof_apex/Textures/Modular_Shrine_Roof_Apex_wkkmejcdw_Mid_2K_"), .bTwoSided = true },
+		// The arena-look pass (Tools/make_arena_look.py, Temple_Courtyard): the dark granite flags inlaid round the play
+		// floor's edge and in the medallion at its centre, a darker, cooler stone than the paving at a finer scale.
+		{ .Slot = TEXT("Border"), .Color = FLinearColor(0.36f, 0.38f, 0.42f), .Roughness = 0.6f, .Mottle = 0.18f, .MottleScale = 260.f,
+			.Maps = StoneFloorMaps, .UVScale = 0.85f, .Desaturation = 0.8f, .Macro = 0.35f, .VertexColor = 1.f },
+		// The back terrace's dry garden: raked gravel, greyer and darker than the podium's.
+		{ .Slot = TEXT("Raked"), .Color = FLinearColor(0.26f, 0.26f, 0.255f), .Roughness = 0.95f, .Mottle = 0.25f, .MottleScale = 260.f,
+			.Speckle = 0.5f, .SpeckleScale = 0.9f },
 		{ .Slot = TEXT("Joint"), .Color = FLinearColor(0.12f, 0.13f, 0.09f), .Roughness = 1.f, .Mottle = 0.4f, .MottleScale = 70.f },
 		{ .Slot = TEXT("Gravel"), .Color = FLinearColor(0.48f, 0.48f, 0.47f), .Roughness = 0.95f, .Mottle = 0.18f, .MottleScale = 45.f,
 			.Speckle = 0.55f, .SpeckleScale = 0.9f },
@@ -171,6 +180,115 @@ namespace
 		TEXT("Temple_Paving"), TEXT("Temple_Railing"), TEXT("Temple_Podium"), TEXT("Temple_Hall"), TEXT("Temple_Walls"),
 		TEXT("Temple_Land"), TEXT("Temple_Forest"), TEXT("Temple_Mountains"), TEXT("Temple_Pavilions"),
 	};
+}
+
+namespace
+{
+	/**
+	 * Wear on the court (M_DodgeGrime decals): grime along the railing, moss in the corners and at the terraces' feet,
+	 * dark rings where the throwers' pedestals have stood for years, soft blotches that break up the paving's repeat, and
+	 * a paler, foot-polished stretch down the middle. Thin boxes (4 cm either side of the floor), so they mark the stone
+	 * and only the very soles of anything standing on it.
+	 */
+	void SpawnCourtyardWear(AActor* Owner, float Top)
+	{
+		UWorld* World = Owner ? Owner->GetWorld() : nullptr;
+		UMaterialInterface* Grime = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Dodge/Materials/M_DodgeGrime.M_DodgeGrime"), nullptr,
+			LOAD_NoWarn | LOAD_Quiet);
+		if (!World || !Grime)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("Dodge: M_DodgeGrime is missing (Tools/make_arena_look_materials.py): no wear on the court"));
+			return;
+		}
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AActor* Holder = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, Params);
+		if (!Holder)
+		{
+			return;
+		}
+		USceneComponent* Root = NewObject<USceneComponent>(Holder, TEXT("Wear"));
+		Holder->SetRootComponent(Root);
+		Root->RegisterComponent();
+
+		auto Look = [&](const FLinearColor& Color, float Opacity, float Pattern, float Bias, float Scale, float Roughness)
+		{
+			UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Grime, Holder);
+			Material->SetVectorParameterValue(TEXT("Color"), Color);
+			Material->SetScalarParameterValue(TEXT("Opacity"), Opacity);
+			Material->SetScalarParameterValue(TEXT("PatternAmount"), Pattern);
+			Material->SetScalarParameterValue(TEXT("PatternBias"), Bias);
+			Material->SetScalarParameterValue(TEXT("PatternScale"), Scale);
+			Material->SetScalarParameterValue(TEXT("Roughness"), Roughness);
+			Material->SetScalarParameterValue(TEXT("Softness"), 0.65f);
+			return Material;
+		};
+		UMaterialInstanceDynamic* Dirt = Look(FLinearColor(0.025f, 0.022f, 0.018f), 0.55f, 0.75f, 0.05f, 380.f, 0.92f);
+		UMaterialInstanceDynamic* Blotch = Look(FLinearColor(0.03f, 0.028f, 0.024f), 0.38f, 0.6f, 0.15f, 900.f, 0.9f);
+		UMaterialInstanceDynamic* Moss = Look(FLinearColor(0.022f, 0.04f, 0.012f), 0.65f, 0.85f, -0.05f, 220.f, 0.95f);
+		UMaterialInstanceDynamic* Polish = Look(FLinearColor(0.2f, 0.19f, 0.17f), 0.14f, 0.5f, 0.2f, 700.f, 0.55f);
+
+		int32 Count = 0;
+		auto Decal = [&](UMaterialInterface* Material, float X, float Y, float Length, float Width, float Yaw, float Z)
+		{
+			UDecalComponent* Component = NewObject<UDecalComponent>(Holder);
+			Component->SetupAttachment(Root);
+			Component->SetDecalMaterial(Material);
+			// The decal projects along its X axis: pointed straight down, 4 cm either side of the surface.
+			Component->DecalSize = FVector(4.f, Width * 0.5f, Length * 0.5f);
+			Component->SetRelativeLocationAndRotation(FVector(X, Y, Z), FRotator(-90.f, 0.f, Yaw));
+			Component->SetFadeScreenSize(0.f);
+			Component->RegisterComponent();
+			++Count;
+		};
+		const float Floor = Top + 1.f;
+		FRandomStream Rng(1213);
+		const float Edge = 1330.f;
+		for (int32 Side = 0; Side < 4; ++Side)
+		{
+			const bool bAlongY = Side < 2;
+			const float Sign = Side % 2 == 0 ? 1.f : -1.f;
+			for (const float Along : { -1000.f, -320.f, 380.f, 1060.f })
+			{
+				const float A = Along + Rng.FRandRange(-120.f, 120.f);
+				const float Length = Rng.FRandRange(480.f, 720.f);
+				const float Width = Rng.FRandRange(200.f, 300.f);
+				if (bAlongY)
+				{
+					Decal(Dirt, Sign * Edge, A, Width, Length, 0.f, Floor);
+				}
+				else
+				{
+					Decal(Dirt, A, Sign * Edge, Length, Width, 0.f, Floor);
+				}
+			}
+		}
+		for (const float SX : { -1.f, 1.f })
+		{
+			for (const float SY : { -1.f, 1.f })
+			{
+				Decal(Moss, SX * 1340.f, SY * 1340.f, 380.f, 380.f, Rng.FRandRange(0.f, 90.f), Floor);
+				// Moss at the foot of the terraces' risers, near the corners.
+				Decal(Moss, SX * Rng.FRandRange(900.f, 1300.f), SY * 1475.f, 520.f, 150.f, 0.f, Top + 8.f);
+			}
+		}
+		for (int32 Slot = 0; Slot < 8; ++Slot)
+		{
+			const float Angle = FMath::DegreesToRadians(22.5f + 45.f * Slot);
+			Decal(Dirt, 1250.f * FMath::Cos(Angle), 1250.f * FMath::Sin(Angle), 250.f, 250.f, Rng.FRandRange(0.f, 90.f), Floor);
+		}
+		for (int32 Index = 0; Index < 9; ++Index)
+		{
+			const float Size = Rng.FRandRange(520.f, 900.f);
+			Decal(Blotch, Rng.FRandRange(-1050.f, 1050.f), Rng.FRandRange(-1050.f, 1050.f), Size, Size * Rng.FRandRange(0.55f, 0.9f),
+				Rng.FRandRange(0.f, 180.f), Floor);
+		}
+		for (const float X : { -850.f, -150.f, 550.f })
+		{
+			Decal(Polish, X, Rng.FRandRange(-60.f, 60.f), 760.f, 420.f, Rng.FRandRange(-8.f, 8.f), Floor);
+		}
+		UE_LOG(LogTemp, Display, TEXT("Dodge: %d wear decals on the court"), Count);
+	}
 }
 
 void ADodgeGameMode::BuildArena()
@@ -409,17 +527,70 @@ void ADodgeGameMode::BuildArena()
 		UE_LOG(LogTemp, Warning, TEXT("Dodge: the Megascans shrine stairs are missing"));
 	}
 
+	// The sunken court (Tools/make_arena_look.py): a frame of dark flags flush round the play floor's edge, a stone
+	// and bronze medallion at its centre, and terraces two steps up on three sides beyond the railing, open toward
+	// the hall's stairs. The play floor itself is untouched (the inlays lie flush, 0.35 cm proud, no collision).
+	const bool bLook = DodgeArenaLook::IsEnabled();
+	if (UStaticMesh* Courtyard = !bLook ? nullptr : LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Dodge/Temple/Temple_Courtyard.Temple_Courtyard"), nullptr,
+		LOAD_NoWarn | LOAD_Quiet))
+	{
+		SpawnTempleMesh(Courtyard, FTransform::Identity, NAME_None);
+	}
+	else if (bLook)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Dodge: Temple_Courtyard is missing (Tools/make_arena_look.py)"));
+	}
+	// The terraces' top (TerraceTop), where their props stand.
+	const float TerraceTop = Top + (bLook ? 32.f : 0.f);
+
 	// Megascans stone lanterns: a pair either side of the path in front of the stairs, another pair at the top,
-	// and a row down each side of the courtyard, outside the railing, leading the eye to the hall.
+	// and a row down each side of the courtyard on the terraces, leading the eye to the hall.
 	const TCHAR* StoneLantern = TEXT("/Game/Dodge/Fab/stone_lantern/Japanese_Stone_Lantern_veniffjdb_Mid");
+	const TCHAR* WoodenLamp = TEXT("/Game/Dodge/Fab/wooden_lamp/Japanese_Wooden_Lamp_vcyraiyga_Mid");
+	const TCHAR* Boulder = TEXT("/Game/Dodge/Fab/mossy_boulder/Japanese_Mossy_Boulder_veqhehl_Mid");
 	for (const float Side : { -1.f, 1.f })
 	{
 		SpawnProp({ StoneLantern }, FVector(2010.f, Side * 560.f, Top), FRotator(0.f, Side * 90.f, 0.f), 250.f);
 		SpawnProp({ StoneLantern }, FVector(2790.f, Side * 620.f, Top + 150.f), FRotator(0.f, Side * 90.f, 0.f), 200.f);
 		for (const float X : { -1100.f, 0.f, 1100.f })
 		{
-			SpawnProp({ StoneLantern }, FVector(X, Side * 1600.f, Top), FRotator(0.f, 180.f, 0.f), 190.f);
+			SpawnProp({ StoneLantern }, FVector(X, Side * (bLook ? 1640.f : 1600.f), TerraceTop), FRotator(0.f, 180.f, 0.f), bLook ? 200.f : 190.f);
 		}
+		if (!bLook)
+		{
+			continue;
+		}
+		// Paper floor lamps between them, and mossy boulders gathered at the terraces' corners.
+		for (const float X : { -550.f, 550.f })
+		{
+			SpawnProp({ WoodenLamp }, FVector(X, Side * 1660.f, TerraceTop), FRotator(0.f, Side * 90.f, 0.f), 105.f);
+		}
+		SpawnProp({ Boulder }, FVector(-1420.f, Side * 1820.f, TerraceTop - 6.f), FRotator(0.f, 40.f * Side, 0.f), 95.f);
+		SpawnProp({ Boulder }, FVector(-1250.f, Side * 1890.f, TerraceTop - 6.f), FRotator(0.f, 160.f, 0.f), 55.f);
+		SpawnProp({ Boulder }, FVector(1420.f, Side * 1860.f, TerraceTop - 6.f), FRotator(0.f, -70.f * Side, 0.f), 80.f);
+		// The back terrace, behind the game camera: a tall pair of lanterns facing the hall, boulders, lamps.
+		SpawnProp({ StoneLantern }, FVector(-1760.f, Side * 620.f, TerraceTop), FRotator(0.f, 0.f, 0.f), 260.f);
+		SpawnProp({ WoodenLamp }, FVector(-1700.f, Side * 1250.f, TerraceTop), FRotator(0.f, 0.f, 0.f), 105.f);
+		SpawnProp({ Boulder }, FVector(-2300.f, Side * 1550.f, TerraceTop - 6.f), FRotator(0.f, 75.f * Side, 0.f), 120.f);
+		SpawnProp({ Boulder }, FVector(-2120.f, Side * 1700.f, TerraceTop - 6.f), FRotator(0.f, 200.f, 0.f), 60.f);
+	}
+
+	// The dry garden on the back terrace: a few boulders set in the raked gravel, as islands.
+	const struct { float X, Y, Height, Yaw; } GardenStones[] = {
+		{ -2520.f, -320.f, 135.f, 30.f }, { -2380.f, -120.f, 70.f, 200.f }, { -2700.f, 520.f, 85.f, 110.f }, { -2180.f, 760.f, 55.f, -40.f },
+	};
+	for (const auto& Stone : GardenStones)
+	{
+		if (!bLook)
+		{
+			break;
+		}
+		SpawnProp({ Boulder }, FVector(Stone.X, Stone.Y, TerraceTop - 4.f), FRotator(0.f, Stone.Yaw, 0.f), Stone.Height);
+	}
+
+	if (bLook)
+	{
+		SpawnCourtyardWear(this, Top);
 	}
 
 	// Cherry blossom petals drifting through the courtyard.

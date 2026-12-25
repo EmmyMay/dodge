@@ -84,6 +84,16 @@ namespace DodgeFX
 	/** Soft translucent puffs that billow out around At and linger for Life seconds before thinning away. */
 	void Smoke(const UObject* WorldContext, const FVector& At, int32 Count, float Spread, float Size, float Life,
 		const FLinearColor& Color = FLinearColor(0.22f, 0.22f, 0.25f), float Opacity = 0.55f);
+
+	/**
+	 * The threat always reads first. How strongly an effect at At (about Radius cm round) may draw: 1 in the clear,
+	 * down to about 0.2 where, seen from the camera, it would sit over (or right around) an incoming weapon or a
+	 * falling icicle's ring. Every burst piece is faded by this each frame; other effects can ask too.
+	 */
+	float ThreatClearance(const UObject* WorldContext, const FVector& At, float Radius);
+	/** 0 to 1: how close the nearest incoming threat is to the player (1: one is about to pass him). Effects on him
+	 *  (afterimages, auras, orbiting orbs) dim by it, so the blade near him is the brightest thing there. */
+	float ThreatNearPlayer(const UObject* WorldContext);
 }
 
 /**
@@ -217,6 +227,12 @@ public:
 	/** Hides a piece mesh and keeps it for reuse. */
 	void ReleaseMesh(UStaticMeshComponent* Mesh, UMaterialInstanceDynamic* Material, UMaterialInterface* Parent);
 
+	/** See DodgeFX::ThreatClearance and DodgeFX::ThreatNearPlayer. */
+	float GetThreatClearance(const FVector& At, float Radius);
+	float GetThreatNearPlayer();
+	/** True when there is no threat in flight (nothing to keep clear of). */
+	bool HasNoThreats();
+
 	/** For checking it works: how many piece meshes and bursts it has made, and how many are free now. */
 	int32 GetMeshesMade() const { return MeshesMade; }
 	int32 GetBurstsMade() const { return BurstsMade; }
@@ -237,6 +253,18 @@ private:
 
 	UPROPERTY()
 	TMap<TObjectPtr<UMaterialInterface>, FDodgeFXFreeList> FreeMeshes;
+
+	/** The incoming weapons and falling icicles' rings this frame, and the camera they are seen from. */
+	struct FThreat
+	{
+		FVector Location;
+		float Radius;
+	};
+	void RefreshThreats();
+	TArray<FThreat> Threats;
+	FVector ThreatCamera = FVector::ZeroVector;
+	float NearPlayer = 0.f;
+	uint64 ThreatFrame = MAX_uint64;
 
 	int32 FreeMeshCount = 0;
 	int32 MeshesMade = 0;

@@ -69,6 +69,14 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Dodge")
 	TObjectPtr<UStaticMeshComponent> PedestalBand;
 
+	/**
+	 * The pedestal as seen: the level's carved model (DodgeArenaLook::PedestalMesh), no collision. When it loads, the
+	 * block pedestal above is hidden but keeps its collision (the same size and height as ever) and the model's
+	 * "Band" slot becomes the warning band.
+	 */
+	UPROPERTY(VisibleAnywhere, Category = "Dodge")
+	TObjectPtr<UStaticMeshComponent> PedestalModel;
+
 	UPROPERTY(VisibleAnywhere, Category = "Dodge")
 	TObjectPtr<USkeletalMeshComponent> Ninja;
 
@@ -117,6 +125,11 @@ private:
 	float Flinch = 0.f;
 	float FlinchVelocity = 0.f;
 	float Bend = 0.f;
+	/** This thrower's rank (DodgeArenaLook): its stance (degrees the chest leans back) and its idle's tempo. */
+	float Posture = 0.f;
+	float IdleRate = 1.f;
+	/** Dresses the pedestal and the ninja for the level and the thrower's place on the ring. */
+	void ApplyLook();
 
 	bool bFrozen = false;
 	float FrozenAtTime = 0.f;

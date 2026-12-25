@@ -242,8 +242,8 @@ void ADodgePickup::Setup(EDodgePower InPower, float InLifeSeconds)
 	// A soft light behind the object, so it seems to shine from within.
 	InnerGlowMaterial = MakeGlow(InnerGlow, this, bSmoke ? FLinearColor(0.6f, 0.6f, 0.65f) : Color, bSmoke ? 0.1f : 0.16f, 2.6f, 0.f);
 	// A soft pillar of light marking the spot from across the arena, brighter down its middle.
-	BeamMaterial = MakeGlow(Beam, this, Color, 0.13f, 1.4f, 0.f, 0.f, 60.f);
-	BeamCoreMaterial = MakeGlow(BeamCore, this, Color, 0.16f, 1.6f, 0.f, 0.f, 40.f);
+	BeamMaterial = MakeGlow(Beam, this, Color, 0.07f, 1.4f, 0.f, 0.f, 60.f);
+	BeamCoreMaterial = MakeGlow(BeamCore, this, Color, 0.09f, 1.6f, 0.f, 0.f, 40.f);
 	// A pool of the power's light on the floor, drawn rather than lit, and a fine ring of light round it.
 	MakeGlow(GroundGlow, this, Color, 0.3f, 1.8f, 0.f, 1.f, 1.5f);
 	GroundRingMaterial = MakeGlow(GroundRing, this, Color, 0.9f, 1.4f, 0.f, 0.f, 1.5f);

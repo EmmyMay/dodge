@@ -28,6 +28,19 @@ namespace
 	constexpr float ReturnSpeedScale = 1.35f;
 	constexpr float MinReturnSpeed = 2000.f;
 	constexpr float MaxReturnSpeed = 3600.f;
+
+	// The outline (see InkShells), in world cm past the weapon's edge: on the stone courtyard a thin dark line with
+	// the colour band glowing outside it (light reads on dark); on level 2's bright snow the other way round, the
+	// colour hugging the weapon inside a wider dark edge. Then how bright the band glows, and how much brighter it
+	// gets close to the player (and from how far).
+	constexpr float InnerWidth = 3.5f;
+	constexpr float OuterWidth = 7.5f;
+	constexpr float SnowOuterWidth = 7.f;
+	constexpr float RimGlow = 1.6f;
+	constexpr float RimNearBoost = 1.3f;
+	constexpr float RimNearFull = 250.f;
+	constexpr float RimNearFrom = 900.f;
+	const FLinearColor Ink(0.008f, 0.008f, 0.01f);
 }
 
 ADodgeProjectile::ADodgeProjectile()
@@ -59,6 +72,11 @@ ADodgeProjectile::ADodgeProjectile()
 	SteelPart = MakePart(TEXT("SteelPart"), WeaponMeshes[0], nullptr);
 	EdgePart = MakePart(TEXT("EdgePart"), WeaponMeshes[1], nullptr);
 	WrapPart = MakePart(TEXT("WrapPart"), WeaponMeshes[2], nullptr);
+	for (int32 Index = 0; Index < 3; ++Index)
+	{
+		InkShells.Add(MakeShell(FName(*FString::Printf(TEXT("InkShell%d"), Index))));
+		RimShells.Add(MakeShell(FName(*FString::Printf(TEXT("RimShell%d"), Index))));
+	}
 
 	// A glowing streak behind the weapon, so you can read its path at a glance.
 	Trail = CreateDefaultSubobject<UDodgeTrailComponent>(TEXT("Trail"));
@@ -96,6 +114,110 @@ UStaticMeshComponent* ADodgeProjectile::MakePart(FName Name, UStaticMesh* Mesh, 
 		Part->SetMaterial(0, Material);
 	}
 	return Part;
+}
+
+UStaticMeshComponent* ADodgeProjectile::MakeShell(FName Name)
+{
+	UStaticMeshComponent* Shell = MakePart(Name, nullptr, nullptr);
+	// Back faces only: the hull shows just outside the weapon's own silhouette, never over its face.
+	Shell->bReverseCulling = true;
+	Shell->SetCastShadow(false);
+	Shell->SetVisibility(false);
+	return Shell;
+}
+
+void ADodgeProjectile::SetupOutline()
+{
+	const bool bKunai = Type == EDodgeProjectileType::Kunai;
+	const float ModelScale = FMath::Max(Visual->GetRelativeScale3D().X, 0.01f);
+	const ADodgeGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<ADodgeGameMode>() : nullptr;
+	const bool bSnow = GameMode && GameMode->GetLevelNumber() == 2;
+	const float InkWidth = bSnow ? SnowOuterWidth : InnerWidth;
+	const float RimWidth = bSnow ? InnerWidth : OuterWidth;
+	// How much larger a part's hull must be for its outline to stand Width cm proud of a half-size of Half (model cm).
+	auto Grow = [ModelScale](float Half, float Width) { return 1.f + Width / (FMath::Max(Half, 0.2f) * ModelScale); };
+	// The kunai's parts across (Y) and through (Z), in model cm (Tools/make_weapons.py): steel body and ring, the flat
+	// blade's bevel, the cord grip. Its length grows only enough to cap the point.
+	static const FVector2D KunaiHalf[] = { FVector2D(1.86f, 2.95f), FVector2D(3.39f, 0.5f), FVector2D(1.23f, 1.23f) };
+	UStaticMeshComponent* Parts[] = { SteelPart, EdgePart, WrapPart };
+	for (int32 Index = 0; Index < 3; ++Index)
+	{
+		// The stars' bevel is their whole outline; the kunai needs every part (blade, grip and ring).
+		const bool bUse = (bKunai || Index == 1) && Parts[Index]->GetStaticMesh();
+		for (UStaticMeshComponent* Shell : { InkShells[Index].Get(), RimShells[Index].Get() })
+		{
+			Shell->SetVisibility(bUse);
+			if (bUse && Shell->GetStaticMesh() != Parts[Index]->GetStaticMesh())
+			{
+				Shell->SetStaticMesh(Parts[Index]->GetStaticMesh());
+			}
+		}
+		if (!bUse)
+		{
+			continue;
+		}
+		FVector InkScale;
+		FVector RimScale;
+		if (bKunai)
+		{
+			InkScale = FVector(Grow(26.f, InkWidth), Grow(KunaiHalf[Index].X, InkWidth), Grow(KunaiHalf[Index].Y, InkWidth));
+			RimScale = FVector(Grow(26.f, RimWidth), Grow(KunaiHalf[Index].X, RimWidth), Grow(KunaiHalf[Index].Y, RimWidth));
+		}
+		else
+		{
+			constexpr float StarRadius = 50.f;
+			InkScale = FVector(Grow(StarRadius, InkWidth), Grow(StarRadius, InkWidth), 1.6f);
+			RimScale = FVector(Grow(StarRadius, RimWidth), Grow(StarRadius, RimWidth), 2.2f);
+		}
+		InkShells[Index]->SetRelativeScale3D(InkScale);
+		RimShells[Index]->SetRelativeScale3D(RimScale);
+		Paint(InkShells[Index], Ink, 0.f, 0.f, 1.f);
+		Paint(RimShells[Index], GetColor(Type), RimGlow, 0.f, 1.f);
+	}
+	RimMaterials.Reset();
+	for (UStaticMeshComponent* Shell : RimShells)
+	{
+		if (UMaterialInstanceDynamic* Material = Shell->IsVisible() ? Cast<UMaterialInstanceDynamic>(Shell->GetMaterial(0)) : nullptr)
+		{
+			RimMaterials.Add(Material);
+		}
+	}
+	RimShownGlow = -1.f;
+	SetRim(GetColor(Type), RimGlow);
+}
+
+void ADodgeProjectile::SetRim(const FLinearColor& Color, float Glow)
+{
+	RimColor = Color;
+	RimBaseGlow = Glow;
+	for (UMaterialInstanceDynamic* Material : RimMaterials)
+	{
+		Material->SetVectorParameterValue(TEXT("Color"), Color);
+	}
+	RimShownGlow = -1.f;
+	UpdateRim();
+}
+
+void ADodgeProjectile::UpdateRim()
+{
+	float Glow = RimBaseGlow;
+	if (!bReturned && !bSpent)
+	{
+		if (const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
+		{
+			const float Distance = FVector::Dist(Player->GetActorLocation(), GetActorLocation()) - GetRadius(Type);
+			Glow *= 1.f + RimNearBoost * (1.f - FMath::SmoothStep(RimNearFull, RimNearFrom, Distance));
+		}
+	}
+	if (FMath::Abs(Glow - RimShownGlow) < 0.04f)
+	{
+		return;
+	}
+	RimShownGlow = Glow;
+	for (UMaterialInstanceDynamic* Material : RimMaterials)
+	{
+		Material->SetScalarParameterValue(TEXT("Glow"), Glow);
+	}
 }
 
 void ADodgeProjectile::Paint(UStaticMeshComponent* Part, const FLinearColor& Color, float Glow, float Metallic, float Roughness)
@@ -175,6 +297,7 @@ void ADodgeProjectile::Launch(EDodgeProjectileType InType, const FVector& InVelo
 		break;
 	}
 	Visual->SetRelativeScale3D(FVector(ModelScale));
+	SetupOutline();
 	// Stars fly banked a little, so their bevels catch the sun as they spin; the kunai rolls along its length.
 	Visual->SetRelativeRotation(bIsKunai ? FRotator::ZeroRotator : FRotator(0.f, 0.f, Type == EDodgeProjectileType::Skimmer ? 4.f : 12.f));
 	SpinDegreesPerSecond = bIsKunai ? 0.f : (Type == EDodgeProjectileType::Fuma ? 420.f : 960.f);
@@ -195,6 +318,7 @@ void ADodgeProjectile::Launch(EDodgeProjectileType InType, const FVector& InVelo
 void ADodgeProjectile::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	UpdateRim();
 
 	if (SpinDegreesPerSecond != 0.f)
 	{
@@ -406,6 +530,7 @@ void ADodgeProjectile::KickBack()
 	const FLinearColor Ember = ADodgePickup::GetColor(EDodgePower::KickBack);
 	const FLinearColor Gold(1.f, 0.72f, 0.32f);
 	Paint(EdgePart, FMath::Lerp(FLinearColor(1.f, 0.9f, 0.78f), Ember, 0.5f), 0.55f, 1.f, 0.05f);
+	SetRim(Ember, RimGlow * 0.8f); // On its way home it is no threat: a calmer ember outline.
 	const float Radius = GetRadius(Type);
 	Trail->Setup(FMath::Lerp(Ember, Gold, 0.35f), Type == EDodgeProjectileType::Kunai ? 12.f : FMath::Min(Radius * 0.6f, 30.f), 0.34f, 3.2f);
 	Trail->ClearTrail();

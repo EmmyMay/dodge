@@ -480,7 +480,7 @@ void ADodgeHUD::DrawPlayHUD(FDodgeCanvas& C, const ADodgeGameMode* GameMode, con
 	if (DodgeAutopilot::IsCleanHUD())
 	{
 		// Trailer frames (-DodgeAutopilot -DodgeTrailerCleanHUD): none of the play HUD; with -DodgeTrailerCallouts the
-		// move names and the tiered titles over his head, without their points.
+		// callout lane (move names and the tiered titles), without points.
 		if (DodgeAutopilot::ShowCallouts() && !GameMode->IsWaitingToStart())
 		{
 			TConstArrayView<FDodgeScoreEvent> Events;
@@ -488,7 +488,9 @@ void ADodgeHUD::DrawPlayHUD(FDodgeCanvas& C, const ADodgeGameMode* GameMode, con
 			{
 				Events = Score->GetRecentEventsView(3.4f);
 			}
-			DrawWorldPopups(C, Events, Player);
+			WaveBannerAlpha = 0.f;
+			HighScoreAlpha = 0.f;
+			DrawCallouts(C, Events, false);
 		}
 		return;
 	}
@@ -523,10 +525,10 @@ void ADodgeHUD::DrawPlayHUD(FDodgeCanvas& C, const ADodgeGameMode* GameMode, con
 			}
 		}
 		const TConstArrayView<FDodgeScoreEvent> Events(PracticeEvents);
-		DrawFeed(C, Events, 236.f * C.S); // Under the close-call meter.
 		WaveBannerAlpha = 0.f;
+		HighScoreAlpha = 0.f;
 		DrawWaveBanner(C, GameMode);
-		DrawWorldPopups(C, Events, Player);
+		DrawCallouts(C, Events, false);
 	}
 	else if (!GameMode->IsWaitingToStart())
 	{
@@ -537,13 +539,11 @@ void ADodgeHUD::DrawPlayHUD(FDodgeCanvas& C, const ADodgeGameMode* GameMode, con
 		{
 			Events = Score->GetRecentEventsView(3.4f);
 		}
-		DrawFeed(C, Events, 176.f * C.S);
 		WaveBannerAlpha = 0.f;
 		DrawWaveBanner(C, GameMode);
-		DrawWorldPopups(C, Events, Player);
 		DrawHighScoreMoment(C);
+		DrawCallouts(C, Events, true);
 	}
-	DrawPowerAnnouncement(C);
 	DrawHints(C, GameMode, bGamepad);
 }
 
@@ -771,173 +771,311 @@ void ADodgeHUD::DrawScore(FDodgeCanvas& C, const ADodgeGameMode* GameMode)
 	}
 }
 
-void ADodgeHUD::DrawFeed(FDodgeCanvas& C, TConstArrayView<FDodgeScoreEvent> Events, float Top)
+// ---- The callout lane --------------------------------------------------------------------------
+
+namespace
 {
-	const float S = C.S;
-	const double Now = DodgeAutopilot::RealSeconds(); // FPlatformTime::Seconds() unless the trailer autopilot runs.
-	const float Right = C.W - Margin * S;
-	float Y = Top;
-	int32 Shown = 0;
-	// Newest first: the latest moment sits right under the score and pushes older ones down.
-	for (int32 Index = Events.Num() - 1; Index >= 0 && Shown < 5; --Index)
+	/** Scores points for a dodge (as opposed to a move's name, a power-up or a wave line). */
+	bool IsScoring(const FDodgeScoreEvent& Event)
 	{
-		const FDodgeScoreEvent& Event = Events[Index];
-		if (Event.Kind == EDodgeScoreEventKind::PowerUp || Event.Kind == EDodgeScoreEventKind::Move)
+		switch (Event.Kind)
 		{
-			continue;
+		case EDodgeScoreEventKind::Dodge:
+		case EDodgeScoreEventKind::MultiDodge:
+		case EDodgeScoreEventKind::KickBack:
+		case EDodgeScoreEventKind::StandStyle:
+		case EDodgeScoreEventKind::IceStyle:
+			return true;
+		default:
+			return false;
 		}
-		const float Life = Event.Tier >= 2 ? 3.2f : Event.Tier == 1 ? 2.6f : 2.0f;
-		const float Age = static_cast<float>(Now - Event.RealTime);
-		if (Age > Life || Age < 0.f)
-		{
-			continue;
-		}
-		const float In = EaseOutCubic(Age / 0.2f);
-		const float Out = 1.f - EaseInCubic((Age - (Life - 0.45f)) / 0.45f);
-		const float Alpha = In * Out;
-		const float Slide = (1.f - In) * 70.f * S;
-
-		const bool bBroken = Event.Kind == EDodgeScoreEventKind::ChainBroken;
-		const bool bMultiplier = Event.Kind == EDodgeScoreEventKind::Multiplier;
-		FLinearColor TitleColor = Event.Tier >= 2 ? Gold : Event.Tier == 1 ? Mix(Gold, Paper, 0.45f) : Paper;
-		if (!IsWhite(Event.Color))
-		{
-			TitleColor = Vivid(Event.Color);
-		}
-		if (bBroken)
-		{
-			TitleColor = Vermilion;
-		}
-		if (bMultiplier)
-		{
-			TitleColor = MultiplierColor(Event.Multiplier);
-		}
-		const float TitlePx = (Event.Tier >= 2 ? 34.f : Event.Tier == 1 ? 28.f : 23.f) * S;
-		const float Pop = 1.f + (Event.Tier >= 1 ? 0.25f : 0.1f) * (1.f - EaseOutBack(Age / 0.3f, 2.5f));
-		const float RowH = TitlePx * 1.18f + (Event.Detail.IsEmpty() ? 0.f : 18.f * S) + 8.f * S;
-
-		// A plate fading in from the right edge.
-		C.RectH(Right - 470.f * S + Slide, Y - 2.f * S, 470.f * S + Margin * S, RowH, WithAlpha(Ink, 0.f), WithAlpha(Ink, 0.42f * Alpha));
-		if (Event.Tier >= 2)
-		{
-			C.RectH(Right - 300.f * S + Slide, Y + RowH - 4.f * S, 300.f * S + Margin * S, 2.f * S, WithAlpha(Gold, 0.f), WithAlpha(Gold, 0.9f * Alpha));
-		}
-
-		float X = Right + Slide;
-		if (Event.Points > 0)
-		{
-			const FVector2D Points = C.Text(FString::Printf(TEXT("+%s"), *Thousands(Event.Points)), EFont::Display, TitlePx * 0.92f, X, Y + TitlePx * 0.06f,
-				WithAlpha(Gold, Alpha), EAlign::Right, 0.f, Pop);
-			X -= Points.X + 14.f * S;
-		}
-		const FString Title = bMultiplier ? FString::Printf(TEXT("MULTIPLIER  x%d"), Event.Multiplier) : Event.Title;
-		C.Text(Title, Event.Tier >= 1 ? EFont::DisplayItalic : EFont::HeadingItalic, TitlePx, X, Y, WithAlpha(TitleColor, Alpha),
-			EAlign::Right, Event.Tier >= 1 ? 1.f * S : 1.5f * S, Pop);
-
-		if (!Event.Detail.IsEmpty() || Event.Multiplier > 1)
-		{
-			FString Detail = Event.Detail;
-			if (Event.Multiplier > 1 && Event.Points > 0)
-			{
-				Detail = Detail.IsEmpty() ? FString::Printf(TEXT("x%d"), Event.Multiplier) : FString::Printf(TEXT("%s   x%d"), *Detail, Event.Multiplier);
-			}
-			if (Event.bGold)
-			{
-				Detail += TEXT("   GOLD x2");
-			}
-			C.Text(Detail, EFont::Heading, 15.f * S, Right + Slide, Y + TitlePx * 1.15f, WithAlpha(PaperDim, 0.95f * Alpha), EAlign::Right, 2.f * S);
-		}
-		Y += RowH + 4.f * S;
-		++Shown;
 	}
+
+	/** Earns the main line: a big moment, a move's name, a power-up. A plain close call only shows on the points line. */
+	bool IsHeadline(const FDodgeScoreEvent& Event)
+	{
+		if (Event.Title.IsEmpty())
+		{
+			return false;
+		}
+		switch (Event.Kind)
+		{
+		case EDodgeScoreEventKind::Move:
+		case EDodgeScoreEventKind::PowerUp:
+		case EDodgeScoreEventKind::MultiDodge:
+		case EDodgeScoreEventKind::KickBack:
+		case EDodgeScoreEventKind::WaveClear:
+		case EDodgeScoreEventKind::RoundBonus:
+		case EDodgeScoreEventKind::Multiplier:
+		case EDodgeScoreEventKind::ChainBroken:
+		case EDodgeScoreEventKind::Info:
+			return true;
+		default:
+			return Event.Tier >= 1;
+		}
+	}
+
+	/** Big enough that a newer, smaller moment waits MajorHold before it takes the line over. */
+	bool IsMajor(const FDodgeScoreEvent& Event)
+	{
+		return Event.Kind == EDodgeScoreEventKind::PowerUp || Event.Kind == EDodgeScoreEventKind::WaveClear
+			|| Event.Kind == EDodgeScoreEventKind::RoundBonus || Event.Kind == EDodgeScoreEventKind::ChainBroken || Event.Tier >= 2;
+	}
+
+	/** How long a callout stays up (short: the lane is for the moment that just happened). */
+	float CalloutLife(const FDodgeScoreEvent& Event)
+	{
+		switch (Event.Kind)
+		{
+		case EDodgeScoreEventKind::PowerUp: return 1.9f;
+		case EDodgeScoreEventKind::Move: return 0.95f;
+		case EDodgeScoreEventKind::WaveClear:
+		case EDodgeScoreEventKind::RoundBonus: return 2.f;
+		case EDodgeScoreEventKind::Multiplier:
+		case EDodgeScoreEventKind::ChainBroken: return 1.1f;
+		default: return Event.Tier >= 2 ? 1.5f : 1.15f;
+		}
+	}
+
+	constexpr float MajorHold = 0.8f;
+	/** Events this close together are one moment (a dodge, its stand bonus, the double dodge it completed). */
+	constexpr double MomentSeconds = 0.12;
+	/** A move begun this long before a rating is named with it on the same line. */
+	constexpr double MoveLeadSeconds = 1.3;
+	/** How long the points line stays up, and how long it takes to fade. */
+	constexpr float PointsLife = 1.1f;
+	constexpr float CalloutFadeOut = 0.25f;
 }
 
-void ADodgeHUD::DrawWorldPopups(FDodgeCanvas& C, TConstArrayView<FDodgeScoreEvent> Events, const ADodgeCharacter* Player)
+void ADodgeHUD::DrawCallouts(FDodgeCanvas& C, TConstArrayView<FDodgeScoreEvent> Events, bool bPoints)
 {
-	APlayerController* Controller = GetOwningPlayerController();
-	if (!Controller)
-	{
-		return;
-	}
 	const float S = C.S;
 	const double Now = DodgeAutopilot::RealSeconds(); // FPlatformTime::Seconds() unless the trailer autopilot runs.
-	int32 MovesShown = 0;
-	// Where this frame's point popups went, so two that land together stack instead of overlapping.
-	TArray<FBox2D, TInlineAllocator<8>> Placed;
-	for (int32 Index = Events.Num() - 1; Index >= 0; --Index)
+	auto AgeOf = [Now](const FDodgeScoreEvent& Event) { return static_cast<float>(Now - Event.RealTime); };
+
+	// The main line: the newest headline still up, unless a major one younger than MajorHold is showing.
+	const FDodgeScoreEvent* Newest = nullptr;
+	const FDodgeScoreEvent* Major = nullptr;
+	for (int32 Index = Events.Num() - 1; Index >= 0 && !(Newest && Major); --Index)
 	{
 		const FDodgeScoreEvent& Event = Events[Index];
-		const float Age = static_cast<float>(Now - Event.RealTime);
-
-		// A combo move's name, over the player's head as it starts.
-		if (Event.Kind == EDodgeScoreEventKind::Move)
+		const float Age = AgeOf(Event);
+		if (Age < 0.f || Age > CalloutLife(Event) || !IsHeadline(Event))
 		{
-			if (Age > 1.3f || MovesShown > 0 || !Player)
+			continue;
+		}
+		Newest = Newest ? Newest : &Event;
+		if (!Major && IsMajor(Event) && Age < MajorHold)
+		{
+			Major = &Event;
+		}
+	}
+	const FDodgeScoreEvent* Head = Major && Newest && !IsMajor(*Newest) ? Major : Newest;
+
+	FString Main;
+	FLinearColor MainColor = Paper;
+	float MainPx = 34.f * S;
+	float MainAge = 0.f;
+	float MainLife = 1.f;
+	bool bContinued = false; // A move's name gaining its rating: the line stays, it does not blink in again.
+	bool bPower = false;
+	FString Sub;
+	FLinearColor SubColor = Gold;
+	float SubAge = 0.f;
+	float SubLife = PointsLife;
+	double MomentEnd = -1.0;
+	if (Head)
+	{
+		MainAge = AgeOf(*Head);
+		MainLife = CalloutLife(*Head);
+		MomentEnd = Head->RealTime + MomentSeconds;
+		switch (Head->Kind)
+		{
+		case EDodgeScoreEventKind::PowerUp:
+			bPower = AnnouncedPower != EDodgePower::Count;
+			Main = AnnounceTitle.IsEmpty() ? Head->Title : AnnounceTitle;
+			MainColor = AnnounceColor;
+			MainPx = 40.f * S;
+			Sub = (AnnounceTitle.IsEmpty() ? Head->Detail : AnnounceDetail).ToUpper();
+			if (!AnnouncePerkTo.IsEmpty())
+			{
+				Sub += FString::Printf(TEXT("   \u00B7   PERK %s  >  %s"), *AnnouncePerkFrom, *AnnouncePerkTo);
+			}
+			SubColor = Paper;
+			SubAge = MainAge;
+			SubLife = MainLife;
+			break;
+		case EDodgeScoreEventKind::Move:
+			Main = Head->Title;
+			MainColor = Hex(0x8C, 0xD8, 0xFF);
+			break;
+		case EDodgeScoreEventKind::Multiplier:
+			Main = FString::Printf(TEXT("MULTIPLIER  x%d"), Head->Multiplier);
+			MainColor = MultiplierColor(Head->Multiplier);
+			break;
+		case EDodgeScoreEventKind::ChainBroken:
+			Main = Head->Title;
+			MainColor = Vermilion;
+			break;
+		default:
+		{
+			// The moment: everything scored with it, and the move it came out of.
+			TArray<const FDodgeScoreEvent*, TInlineAllocator<6>> Moment;
+			const FDodgeScoreEvent* Move = nullptr;
+			for (const FDodgeScoreEvent& Event : Events)
+			{
+				const double Gap = Event.RealTime - Head->RealTime;
+				if (Event.Kind == EDodgeScoreEventKind::Move && Gap <= 0.0 && Gap >= -MoveLeadSeconds)
+				{
+					Move = &Event; // The latest one before it.
+				}
+				else if ((&Event == Head || IsScoring(Event)) && FMath::Abs(Gap) <= MomentSeconds)
+				{
+					Moment.Add(&Event);
+				}
+			}
+			// At most two parts: the move (if any), then the biggest ratings.
+			TArray<FString, TInlineAllocator<2>> Parts;
+			auto AddPart = [&Parts](const FString& Part)
+			{
+				if (!Part.IsEmpty() && Parts.Num() < 2 && !Parts.Contains(Part))
+				{
+					Parts.Add(Part);
+				}
+			};
+			if (Move)
+			{
+				AddPart(Move->Title);
+			}
+			const FDodgeScoreEvent* Best = Head;
+			int32 Points = 0;
+			bool bGold = false;
+			for (int32 Tier = 2; Tier >= 0; --Tier)
+			{
+				for (const FDodgeScoreEvent* Event : Moment)
+				{
+					if (Event->Tier != Tier)
+					{
+						continue;
+					}
+					Best = Best->Tier >= Event->Tier ? Best : Event;
+					FString Part = Event->Title;
+					if (Move && Part == Move->Title)
+					{
+						Part = Event->Detail; // The move's own dodge: its rating (CLOSE CALL), not its name again.
+					}
+					if (Move && Part == TEXT("PERFECT DODGE"))
+					{
+						Part = TEXT("PERFECT");
+					}
+					AddPart(Part);
+				}
+			}
+			for (const FDodgeScoreEvent* Event : Moment)
+			{
+				Points += Event->Points;
+				bGold |= Event->bGold;
+			}
+			if (!Move && Head->Kind != EDodgeScoreEventKind::MultiDodge)
+			{
+				AddPart(Head->Detail); // PERFECT DODGE, then the move that did it.
+			}
+			Main = FString::Join(Parts, TEXT("  \u00B7  "));
+			MainPx = (Best->Tier >= 2 ? 40.f : 34.f) * S;
+			MainColor = Best->Tier >= 2 ? Gold : Mix(Gold, Paper, 0.45f);
+			if (!IsWhite(Best->Color))
+			{
+				MainColor = Vivid(Best->Color);
+			}
+			bContinued = Move && Head->RealTime - Move->RealTime < CalloutLife(*Move);
+			if (bPoints && Points > 0)
+			{
+				Sub = FString::Printf(TEXT("+%s"), *Thousands(Points));
+				if (Head->Multiplier > 1)
+				{
+					Sub += FString::Printf(TEXT("   x%d"), Head->Multiplier);
+				}
+				if (bGold)
+				{
+					Sub += TEXT("   GOLD x2");
+				}
+				SubAge = MainAge;
+			}
+			break;
+		}
+		}
+	}
+
+	// The points line: the newest scoring moment, if it came after the main line's (a close call that earned no
+	// callout of its own replaces the points under an older one, newest first).
+	if (bPoints)
+	{
+		for (int32 Index = Events.Num() - 1; Index >= 0; --Index)
+		{
+			const FDodgeScoreEvent& Event = Events[Index];
+			const float Age = AgeOf(Event);
+			if (Age < 0.f || Age > PointsLife || Event.Points <= 0 || !IsScoring(Event))
 			{
 				continue;
 			}
-			FVector2D Screen;
-			if (Controller->ProjectWorldLocationToScreen(Player->GetActorLocation() + FVector(0.f, 0.f, 150.f), Screen, true))
+			if (Event.RealTime > MomentEnd)
 			{
-				const float Alpha = InHoldOut(Age, 0.12f, 0.8f, 0.38f);
-				const float Rise = EaseOutCubic(Age / 1.3f) * 40.f * S;
-				C.Text(Event.Title, EFont::DisplayItalic, 30.f * S, Screen.X, Screen.Y - Rise - 92.f * S, WithAlpha(Hex(0x8C, 0xD8, 0xFF), Alpha),
-					EAlign::Center, 2.f * S, 1.f + 0.2f * (1.f - EaseOutBack(Age / 0.25f)));
-			}
-			++MovesShown;
-			continue;
-		}
-
-		// Points where they happened, rising off the spot.
-		if (!Event.bHasLocation || Event.Points <= 0 || Age > 1.4f || Age < 0.f)
-		{
-			continue;
-		}
-		FVector2D Screen;
-		if (!Controller->ProjectWorldLocationToScreen(Event.WorldLocation + FVector(0.f, 0.f, 110.f), Screen, true))
-		{
-			continue;
-		}
-		const float Px = (Event.Tier >= 2 ? 40.f : Event.Tier == 1 ? 32.f : 26.f) * S;
-		float Rise = EaseOutCubic(Age / 1.4f) * 70.f * S;
-		{
-			// Newest first: an older popup that would sit on a newer one moves up above it.
-			const float HalfW = 110.f * S;
-			const float Top = (Event.Tier >= 1 ? Px * 1.3f : Px * 0.6f);
-			const float Bottom = Px * 0.6f;
-			for (int32 Pass = 0; Pass < 6; ++Pass)
-			{
-				const FBox2D Box(FVector2D(Screen.X - HalfW, Screen.Y - Rise - Top), FVector2D(Screen.X + HalfW, Screen.Y - Rise + Bottom));
-				const FBox2D* Hit = Placed.FindByPredicate([&Box](const FBox2D& Other) { return Other.Intersect(Box); });
-				if (!Hit)
+				Sub = FString::Printf(TEXT("%s   +%s"), *Event.Title, *Thousands(Event.Points));
+				if (Event.Multiplier > 1)
 				{
-					Placed.Add(Box);
-					break;
+					Sub += FString::Printf(TEXT("   x%d"), Event.Multiplier);
 				}
-				Rise += (Screen.Y - Rise + Bottom) - Hit->Min.Y + 4.f * S;
+				SubColor = Mix(Gold, Paper, 0.35f);
+				SubAge = Age;
+				SubLife = PointsLife;
 			}
+			break;
 		}
-		// Points that drift into the wave banner's band give way to it.
-		const float BandHalf = 105.f * S;
-		const float InBand = FMath::Abs(Screen.Y - Rise - C.H * 0.27f) < BandHalf ? WaveBannerAlpha : 0.f;
-		const float Alpha = InHoldOut(Age, 0.08f, 0.85f, 0.47f) * (1.f - 0.9f * InBand);
-		const float Pop = 1.f + 0.5f * (1.f - EaseOutBack(Age / 0.3f, 2.f));
-		if (DodgeAutopilot::IsCleanHUD())
+	}
+
+	// The lane sits under the wave clock, centred, well above the player; the wave banner and NEW HIGH SCORE win it.
+	const float Hidden = 1.f - FMath::Max(WaveBannerAlpha, HighScoreAlpha);
+	if (Hidden <= 0.01f || (Main.IsEmpty() && Sub.IsEmpty()))
+	{
+		return;
+	}
+	const float CX = C.W * 0.5f;
+	const float LaneY = TopLine * S + 114.f * S;
+	const float SubPx = 19.f * S;
+	const float MainAlpha = Main.IsEmpty() ? 0.f
+		: (bContinued ? 1.f : EaseOutCubic(MainAge / 0.08f)) * (1.f - EaseInCubic((MainAge - (MainLife - CalloutFadeOut)) / CalloutFadeOut)) * Hidden;
+	const float SubAlpha = Sub.IsEmpty() ? 0.f
+		: EaseOutCubic(SubAge / 0.1f) * (1.f - EaseInCubic((SubAge - (SubLife - CalloutFadeOut)) / CalloutFadeOut)) * Hidden;
+	const float MainH = Main.IsEmpty() ? 0.f : C.LineHeight(EFont::DisplayItalic, MainPx);
+	const FVector2D MainSize = Main.IsEmpty() ? FVector2D::ZeroVector : C.Measure(Main, EFont::DisplayItalic, MainPx, 1.5f * S);
+	const FVector2D SubSize = Sub.IsEmpty() ? FVector2D::ZeroVector : C.Measure(Sub, EFont::Heading, SubPx, 2.5f * S);
+	const float IconR = bPower ? MainH * 0.42f : 0.f;
+	const float IconGap = bPower ? 14.f * S : 0.f;
+
+	// A soft ink band behind both lines, so they read over the snow, the sky and the lanterns alike.
+	const float PlateAlpha = 0.4f * FMath::Max(MainAlpha, SubAlpha);
+	const float PlateHalf = FMath::Max(MainSize.X + IconR * 2.f + IconGap, SubSize.X) * 0.5f + 80.f * S;
+	const float PlateTop = (Main.IsEmpty() ? LaneY + MainH : LaneY) - 6.f * S;
+	const float PlateBottom = LaneY + MainH + (Sub.IsEmpty() ? 0.f : SubSize.Y + 4.f * S) + 6.f * S;
+	C.Band(CX, PlateTop, PlateHalf, PlateBottom - PlateTop, WithAlpha(Ink, PlateAlpha), 0.55f);
+
+	if (MainAlpha > 0.f)
+	{
+		const float Pop = bContinued ? 1.f : 1.f + 0.1f * (1.f - EaseOutBack(MainAge / 0.22f, 2.f));
+		const float GroupW = MainSize.X + IconR * 2.f + IconGap;
+		const float TextCX = CX + (IconR * 2.f + IconGap) * 0.5f;
+		if (bPower)
 		{
-			// Trailer callouts: the title alone (PERFECT DODGE), no points.
-			if (Event.Tier >= 1)
-			{
-				C.Text(Event.Title, EFont::DisplayItalic, Px * 0.85f, Screen.X, Screen.Y - Rise - Px * 0.4f, WithAlpha(Paper, Alpha), EAlign::Center,
-					2.f * S, Pop);
-			}
-			continue;
+			const FVector2D Icon(CX - GroupW * 0.5f + IconR, LaneY + MainH * 0.5f);
+			C.Disc(Icon, IconR, WithAlpha(Ink, 0.85f * MainAlpha), 32);
+			C.Arc(Icon, IconR, 2.5f * S, WithAlpha(MainColor, MainAlpha), 1.f, 0.f, 32);
+			C.PowerGlyph(AnnouncedPower, Icon, IconR * 0.55f, WithAlpha(MainColor, MainAlpha));
 		}
-		if (Event.Tier >= 1)
-		{
-			C.Text(Event.Title, EFont::HeadingItalic, Px * 0.62f, Screen.X, Screen.Y - Rise - Px * 0.75f, WithAlpha(Paper, Alpha), EAlign::Center, 2.f * S);
-		}
-		C.Text(FString::Printf(TEXT("+%s"), *Thousands(Event.Points)), EFont::DisplayItalic, Px, Screen.X, Screen.Y - Rise, WithAlpha(Gold, Alpha),
-			EAlign::Center, 0.f, Pop);
+		C.Text(Main, EFont::DisplayItalic, MainPx, TextCX, LaneY, WithAlpha(MainColor, MainAlpha), EAlign::Center, 1.5f * S, Pop);
+	}
+	if (SubAlpha > 0.f)
+	{
+		C.Text(Sub, EFont::Heading, SubPx, CX, LaneY + MainH + 2.f * S, WithAlpha(SubColor, SubAlpha), EAlign::Center, 2.5f * S);
 	}
 }
 
@@ -1042,7 +1180,7 @@ void ADodgeHUD::DrawPowerCards(FDodgeCanvas& C, const ADodgeGameMode* GameMode, 
 				const FVector2D At(Head.X + (Slot - (Active.Num() - 1) * 0.5f) * Step, Head.Y - 26.f * S);
 				const float R = 13.f * S * FMath::Max(In, 0.f);
 				const float Fraction = PowerFullSeconds[Index] > 0.f && Power.Seconds >= 0.f ? Saturate(Power.Seconds / PowerFullSeconds[Index]) : 1.f;
-				C.Glow(At, R * 2.2f, R * 2.2f, WithAlpha(Color, 0.3f * Blink));
+				C.Glow(At, R * 1.8f, R * 1.8f, WithAlpha(Color, 0.14f * Blink));
 				C.Disc(At, R, WithAlpha(Ink, 0.85f), 24);
 				C.Arc(At, R + 2.f * S, 2.5f * S, WithAlpha(Ink, 0.5f), 1.f, 0.f, 24);
 				C.Arc(At, R + 2.f * S, 2.5f * S, WithAlpha(bEnding ? Vermilion : Color, Blink), Fraction, 0.f, 24);
@@ -1166,76 +1304,11 @@ void ADodgeHUD::DrawWaveBanner(FDodgeCanvas& C, const ADodgeGameMode* GameMode)
 	}
 }
 
-void ADodgeHUD::DrawPowerAnnouncement(FDodgeCanvas& C)
-{
-	const float Age = static_cast<float>(UINow() - AnnounceTime);
-	constexpr float Life = 2.3f;
-	if (Age < 0.f || Age > Life || AnnounceTitle.IsEmpty())
-	{
-		return;
-	}
-	const float S = C.S;
-	const float CX = C.W * 0.5f;
-	const float CY = C.H * 0.70f;
-	const float Open = EaseOutCubic(Age / 0.22f);
-	const float Close = EaseInCubic((Age - (Life - 0.4f)) / 0.4f);
-	const float Alpha = Open * (1.f - Close);
-	const FLinearColor Color = AnnounceColor;
-
-	const float TitlePx = 66.f * S;
-	const float TitleW = C.Measure(AnnounceTitle, EFont::DisplayItalic, TitlePx, 4.f * S).X;
-	const float IconR = 44.f * S;
-	const float GroupW = IconR * 2.f + 26.f * S + TitleW;
-	const float GroupLeft = CX - GroupW * 0.5f;
-	const FVector2D Icon(GroupLeft + IconR, CY);
-
-	C.Band(CX, CY - 72.f * S, C.W * 0.4f * Open, 144.f * S, WithAlpha(Ink, 0.6f * Alpha), 0.4f);
-	C.Rule(CX, CY + 72.f * S, C.W * 0.26f * Open, 2.f * S, WithAlpha(Color, 0.9f * Alpha));
-
-	// The icon lands with a ring bursting off it.
-	const float Burst = EaseOutCubic(Age / 0.6f);
-	C.Arc(Icon, IconR * (1.f + 1.6f * Burst), 4.f * S * (1.f - Burst) + 0.5f, WithAlpha(Color, 0.8f * (1.f - Burst) * Alpha));
-	C.Glow(Icon, IconR * 2.4f, IconR * 2.4f, WithAlpha(Color, 0.35f * Alpha));
-	const float IconPop = EaseOutBack(Age / 0.3f, 3.f);
-	C.Disc(Icon, IconR * IconPop, WithAlpha(Ink, 0.92f * Alpha), 40);
-	C.Arc(Icon, IconR * IconPop, 3.f * S, WithAlpha(Color, Alpha));
-	if (AnnouncedPower != EDodgePower::Count)
-	{
-		C.PowerGlyph(AnnouncedPower, Icon, 24.f * S * IconPop, WithAlpha(Color, Alpha));
-	}
-
-	const float TextX = GroupLeft + IconR * 2.f + 26.f * S;
-	const float Slide = (1.f - Open) * 40.f * S;
-	C.GlowText(AnnounceTitle, EFont::DisplayItalic, TitlePx, TextX + Slide, CY - 52.f * S, WithAlpha(Color, Alpha), WithAlpha(Color, 0.8f * Alpha),
-		3.f * S, EAlign::Left, 4.f * S, 1.f + 0.1f * (1.f - EaseOutCubic(Age / 0.35f)));
-	C.Text(AnnounceDetail.ToUpper(), EFont::Heading, 22.f * S, TextX + Slide * 0.5f, CY + 22.f * S,
-		WithAlpha(Paper, Alpha * EaseOutCubic((Age - 0.12f) / 0.25f)), EAlign::Left, 3.f * S);
-	// Levelled up past base: the perk, as "PERK  12s -> 14s", under the line.
-	if (!AnnouncePerkTo.IsEmpty())
-	{
-		const float PerkAlpha = Alpha * EaseOutCubic((Age - 0.25f) / 0.25f);
-		const float PY = CY + 84.f * S;
-		const float Px = 20.f * S;
-		const FVector2D Label = C.Measure(TEXT("PERK"), EFont::Heading, Px, 4.f * S);
-		const FVector2D From = C.Measure(AnnouncePerkFrom, EFont::Heading, Px, 1.f * S);
-		const FVector2D To = C.Measure(AnnouncePerkTo, EFont::Display, 26.f * S, 1.f * S);
-		const float ArrowW = 30.f * S;
-		const float LineW = Label.X + 18.f * S + From.X + 12.f * S + ArrowW + 12.f * S + To.X;
-		float PX = CX - LineW * 0.5f;
-		C.Text(TEXT("PERK"), EFont::Heading, Px, PX, PY, WithAlpha(Gold, PerkAlpha), EAlign::Left, 4.f * S);
-		PX += Label.X + 18.f * S;
-		C.Text(AnnouncePerkFrom, EFont::Heading, Px, PX, PY, WithAlpha(PaperDim, PerkAlpha), EAlign::Left, 1.f * S);
-		PX += From.X + 12.f * S;
-		C.Arrow(PX, PY + Label.Y * 0.5f, ArrowW, 3.f * S, WithAlpha(Gold, PerkAlpha));
-		PX += ArrowW + 12.f * S;
-		C.Text(AnnouncePerkTo, EFont::Display, 26.f * S, PX, PY - 5.f * S, WithAlpha(Color, PerkAlpha), EAlign::Left, 1.f * S);
-	}
-}
-
 void ADodgeHUD::DrawHighScoreMoment(FDodgeCanvas& C)
 {
+	HighScoreAlpha = 0.f;
 	float Age = static_cast<float>(UINow() - HighScoreTime);
-	constexpr float Life = 2.8f;
+	constexpr float Life = 2.2f;
 	if (Age >= 0.f && Age < 0.25f && WaveBannerAlpha > 0.02f)
 	{
 		// Wait for the wave banner to clear, so the two never stack.
@@ -1248,8 +1321,10 @@ void ADodgeHUD::DrawHighScoreMoment(FDodgeCanvas& C)
 	}
 	const float S = C.S;
 	const float CX = C.W * 0.5f;
-	const float Y = C.H * 0.155f;
-	const float Alpha = InHoldOut(Age, 0.2f, Life - 0.7f, 0.5f);
+	// In the callout lane (which gives way to it while it shows).
+	const float Y = TopLine * S + 118.f * S;
+	const float Alpha = InHoldOut(Age, 0.2f, Life - 0.6f, 0.4f);
+	HighScoreAlpha = Alpha;
 	C.Band(CX, Y - 8.f * S, 360.f * S, 62.f * S, WithAlpha(Ink, 0.5f * Alpha), 0.3f);
 	// A shine sweeps across the words.
 	const FVector2D Size = C.Measure(TEXT("NEW HIGH SCORE"), EFont::DisplayItalic, 40.f * S, 8.f * S);

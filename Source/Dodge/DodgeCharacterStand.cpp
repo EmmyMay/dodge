@@ -37,7 +37,7 @@ namespace
 	/** A full glide (the auto-pick's, against the fuma, whose blade is 1.6 m across) goes a little further. */
 	constexpr float GlideFullTravel = 140.f;
 	/** Held this long (the stick to one side), a sway becomes a glide. */
-	constexpr float GlideHoldSeconds = 0.25f;
+	constexpr float StandGlideHoldSeconds = 0.25f;
 	/** How fast he turns side-on for the glide, back again after it, and to face a blade (degrees a second). */
 	constexpr float StandTurnRate = 900.f;
 	constexpr float GlideReturnRate = 540.f;
@@ -54,7 +54,7 @@ namespace
 	bool IsSway(EDodgeStand Kind) { return Kind == EDodgeStand::SwayLeft || Kind == EDodgeStand::SwayRight; }
 	FVector YawToForward(float Yaw) { return FRotator(0.f, Yaw, 0.f).Vector(); }
 	/** A clip's drift (mesh space: X the body's LEFT, Y forward) as a world offset for a body facing Forward. */
-	FVector MeshDriftToWorld(const FVector& Forward, const FVector2D& Drift)
+	FVector StandDriftToWorld(const FVector& Forward, const FVector2D& Drift)
 	{
 		const FVector Ahead = Forward.GetSafeNormal2D();
 		const FVector Right = FVector::CrossProduct(FVector::UpVector, Ahead);
@@ -378,11 +378,11 @@ bool ADodgeCharacter::StartStand(EDodgeStand Kind)
 		WhooshPitch = 0.9f;
 		break;
 	case EDodgeStand::Duck:
-		Travel = MeshDriftToWorld(Forward, DuckDrift);
+		Travel = StandDriftToWorld(Forward, DuckDrift);
 		WhooshPitch = 1.1f;
 		break;
 	case EDodgeStand::LowWeave:
-		Travel = MeshDriftToWorld(Forward, WeaveDrift);
+		Travel = StandDriftToWorld(Forward, WeaveDrift);
 		WhooshVolume = 0.5f;
 		WhooshPitch = 1.f;
 		break;
@@ -437,7 +437,7 @@ void ADodgeCharacter::UpdateStand(float DeltaSeconds)
 		return;
 	}
 	// The sway held to one side: it turns into the glide that way.
-	if (IsSway(CurrentStand) && bGlideHeld && IsInStandMode() && MoveElapsed >= GlideHoldSeconds && !bPendingStand)
+	if (IsSway(CurrentStand) && bGlideHeld && IsInStandMode() && MoveElapsed >= StandGlideHoldSeconds && !bPendingStand)
 	{
 		PendingStand = CurrentStand == EDodgeStand::SwayLeft ? EDodgeStand::GlideLeft : EDodgeStand::GlideRight;
 		bPendingStand = true;

@@ -66,7 +66,7 @@ void ADodgePowerFX::SetupNewPowerFX()
 	// Super Speed: fine streaks of wind off the hands and feet, pale lime, only when they move fast.
 	for (UDodgeTrailComponent* Trail : WindTrails)
 	{
-		Trail->Setup(SpeedPale, 7.f, 0.16f, 2.2f);
+		Trail->Setup(SpeedPale, 5.f, 0.12f, 1.05f);
 		Trail->SetSpeedForFull(900.f);
 		Trail->SetEmitting(false);
 		Trail->SetTickGroup(TG_PostUpdateWork);
@@ -143,9 +143,9 @@ void ADodgePowerFX::BuildSpeedGhosts(USkeletalMeshComponent* Visible)
 		Ghost->RegisterComponent();
 		UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(DodgeFX::AuraMaterial(), this);
 		Material->SetVectorParameterValue(TEXT("Color"), SpeedLime);
-		Material->SetScalarParameterValue(TEXT("Glow"), 1.4f);
-		Material->SetScalarParameterValue(TEXT("RimPower"), 1.4f);
-		Material->SetScalarParameterValue(TEXT("Core"), 0.16f);
+		Material->SetScalarParameterValue(TEXT("Glow"), 0.9f);
+		Material->SetScalarParameterValue(TEXT("RimPower"), 1.8f);
+		Material->SetScalarParameterValue(TEXT("Core"), 0.08f);
 		Material->SetScalarParameterValue(TEXT("BandAmount"), 0.5f);
 		Material->SetScalarParameterValue(TEXT("BandScale"), 0.12f);
 		Material->SetScalarParameterValue(TEXT("BandSpeed"), 6.f);
@@ -191,7 +191,7 @@ void ADodgePowerFX::UpdateSpeed(float DeltaSeconds, float RealDeltaSeconds, floa
 	for (UDodgeTrailComponent* Trail : WindTrails)
 	{
 		Trail->SetEmitting(bActive && SpeedIntensity > 0.2f);
-		Trail->SetIntensity(SpeedIntensity * Flicker);
+		Trail->SetIntensity(SpeedIntensity * Flicker * ThreatCalm);
 	}
 
 	// Afterimages: one every few hundredths of a second while he moves, each fading where he was.
@@ -201,7 +201,7 @@ void ADodgePowerFX::UpdateSpeed(float DeltaSeconds, float RealDeltaSeconds, floa
 		SpeedGhostCountdown -= RealDeltaSeconds;
 		if (SpeedGhostCountdown <= 0.f)
 		{
-			SpeedGhostCountdown = 0.045f;
+			SpeedGhostCountdown = 0.065f;
 			UPoseableMeshComponent* Ghost = SpeedGhosts[NextSpeedGhost];
 			Ghost->SetWorldTransform(Visible->GetComponentTransform());
 			Ghost->CopyPoseFromSkeletalComponent(Visible);
@@ -212,7 +212,7 @@ void ADodgePowerFX::UpdateSpeed(float DeltaSeconds, float RealDeltaSeconds, floa
 	for (int32 Index = 0; Index < SpeedGhosts.Num(); ++Index)
 	{
 		SpeedGhostAge[Index] += RealDeltaSeconds;
-		const float Life = 0.24f;
+		const float Life = 0.19f;
 		if (SpeedGhostAge[Index] >= Life)
 		{
 			SetShown(SpeedGhosts[Index], false);
@@ -223,7 +223,7 @@ void ADodgePowerFX::UpdateSpeed(float DeltaSeconds, float RealDeltaSeconds, floa
 		{
 			SpeedGhostMaterials[Index]->SetScalarParameterValue(TEXT("Fade"),
 				// Faint while it still overlaps him (else he reads as tinted green), brightest once he has left it.
-				0.7f * Flicker * SpeedIntensity * FMath::Square(1.f - SpeedGhostAge[Index] / Life)
+				0.36f * Flicker * SpeedIntensity * ThreatCalm * FMath::Square(1.f - SpeedGhostAge[Index] / Life)
 					* FMath::SmoothStep(0.f, 0.07f, SpeedGhostAge[Index]));
 		}
 	}

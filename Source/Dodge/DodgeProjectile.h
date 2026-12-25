@@ -10,6 +10,7 @@ class UStaticMeshComponent;
 class UProjectileMovementComponent;
 class UStaticMesh;
 class UMaterialInterface;
+class UMaterialInstanceDynamic;
 class UDodgeTrailComponent;
 class ADodgeLauncher;
 
@@ -105,6 +106,21 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Dodge")
 	TObjectPtr<UStaticMeshComponent> WrapPart;
 
+	/**
+	 * Readability: each part's silhouette drawn twice more around it (inverted hulls: the same mesh a little larger,
+	 * back faces only, so they show only outside the weapon's own outline). A thin near-black line hugs the weapon
+	 * (it reads on bright snow) and a band of its danger colour glows outside that (it reads on dark stone), so every
+	 * weapon is outlined the same way on both levels. The colour brightens as it nears the player.
+	 */
+	UPROPERTY(VisibleAnywhere, Category = "Dodge")
+	TArray<TObjectPtr<UStaticMeshComponent>> InkShells;
+
+	UPROPERTY(VisibleAnywhere, Category = "Dodge")
+	TArray<TObjectPtr<UStaticMeshComponent>> RimShells;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> RimMaterials;
+
 	/** Meshes from Tools/make_weapons.py: [type * 3 + part], parts in the order steel, edge, wrap. */
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMesh>> WeaponMeshes;
@@ -121,6 +137,17 @@ protected:
 
 private:
 	UStaticMeshComponent* MakePart(FName Name, UStaticMesh* Mesh, UMaterialInterface* Material);
+	/** An outline hull (see InkShells), hidden until Launch gives it a mesh. */
+	UStaticMeshComponent* MakeShell(FName Name);
+	/** Sizes, paints and shows the outline hulls for this weapon type. */
+	void SetupOutline();
+	/** The danger rim's colour and brightness (it brightens near the player; a returned weapon's rim is ember). */
+	void SetRim(const FLinearColor& Color, float Glow);
+	/** Each frame: the rim brightens as the weapon nears the player, so it is the most striking thing round him. */
+	void UpdateRim();
+	FLinearColor RimColor = FLinearColor::White;
+	float RimBaseGlow = 1.f;
+	float RimShownGlow = -1.f;
 	void Paint(UStaticMeshComponent* Part, const FLinearColor& Color, float Glow, float Metallic, float Roughness);
 	void TrackNearMiss();
 	/** Kick-back is ready and this weapon is about to hit: kick it home. Returns true if it was kicked. */

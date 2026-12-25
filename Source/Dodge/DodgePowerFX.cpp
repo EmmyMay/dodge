@@ -278,8 +278,8 @@ bool ADodgePowerFX::FindPlayer()
 			if (Material)
 			{
 				Material->SetVectorParameterValue(TEXT("Color"), FocusViolet);
-				Material->SetScalarParameterValue(TEXT("Glow"), 1.2f);
-				Material->SetScalarParameterValue(TEXT("RimPower"), 1.6f);
+				Material->SetScalarParameterValue(TEXT("Glow"), 0.9f);
+				Material->SetScalarParameterValue(TEXT("RimPower"), 1.8f);
 				Material->SetScalarParameterValue(TEXT("Core"), 0.12f);
 				Material->SetScalarParameterValue(TEXT("BandAmount"), 0.35f);
 				Material->SetScalarParameterValue(TEXT("BandScale"), 0.09f);
@@ -342,6 +342,10 @@ void ADodgePowerFX::Tick(float DeltaSeconds)
 	CustomTimeDilation = Dodger->CustomTimeDilation;
 	const float Delta = GetWorld()->GetDeltaSeconds() * CustomTimeDilation;
 	const float Time = GetWorld()->GetTimeSeconds();
+	// Quick to give way to a weapon coming in, slower to come back once it has passed (real time, so it works the
+	// same in bullet time).
+	const float CalmTarget = 1.f - 0.65f * DodgeFX::ThreatNearPlayer(this);
+	ThreatCalm = FMath::FInterpConstantTo(ThreatCalm, CalmTarget, RealDelta, CalmTarget < ThreatCalm ? 6.f : 2.5f);
 
 	UpdateKickBack(Delta, Time);
 	UpdateShield(Delta, Time);
@@ -450,14 +454,14 @@ void ADodgePowerFX::UpdateKickBack(float DeltaSeconds, float Time)
 		OrbHalos[Index]->SetWorldScale3D(FVector(0.24f * Grow));
 		if (OrbCoreMaterials[Index])
 		{
-			OrbCoreMaterials[Index]->SetScalarParameterValue(TEXT("Fade"), Flicker);
+			OrbCoreMaterials[Index]->SetScalarParameterValue(TEXT("Fade"), Flicker * ThreatCalm);
 		}
 		if (OrbHaloMaterials[Index])
 		{
-			OrbHaloMaterials[Index]->SetScalarParameterValue(TEXT("Fade"), Flicker * (0.8f + 0.2f * Throb));
+			OrbHaloMaterials[Index]->SetScalarParameterValue(TEXT("Fade"), 0.7f * Flicker * ThreatCalm * (0.8f + 0.2f * Throb));
 		}
 		OrbTrails[Index]->SetEmitting(true);
-		OrbTrails[Index]->SetIntensity(Flicker);
+		OrbTrails[Index]->SetIntensity(Flicker * ThreatCalm);
 	}
 
 	// Feet wrapped in ember light, guttering like a flame, with streaks off fast kicks.
@@ -467,7 +471,7 @@ void ADodgePowerFX::UpdateKickBack(float DeltaSeconds, float Time)
 	{
 		const float Strength = KickIntensity * Flicker;
 		FootTrails[Side]->SetEmitting(Strength > 0.05f);
-		FootTrails[Side]->SetIntensity(Strength);
+		FootTrails[Side]->SetIntensity(Strength * ThreatCalm);
 		if (Strength <= 0.01f)
 		{
 			Hide(FootGlows[Side]);
@@ -480,7 +484,7 @@ void ADodgePowerFX::UpdateKickBack(float DeltaSeconds, float Time)
 		FootGlows[Side]->SetWorldScale3D(FVector(0.24f, 0.24f, 0.18f) * (0.9f + 0.1f * Gutter));
 		if (FootGlowMaterials[Side])
 		{
-			FootGlowMaterials[Side]->SetScalarParameterValue(TEXT("Fade"), Strength * Gutter);
+			FootGlowMaterials[Side]->SetScalarParameterValue(TEXT("Fade"), Strength * Gutter * ThreatCalm);
 		}
 	}
 
@@ -634,7 +638,7 @@ void ADodgePowerFX::UpdateShield(float DeltaSeconds, float Time)
 		Shards[Index]->SetWorldScale3D(FVector(0.2f * Grow * (Flicker > 0.5f ? 1.f : 0.85f)));
 		if (ShardMaterials[Index])
 		{
-			ShardMaterials[Index]->SetScalarParameterValue(TEXT("Glow"), 0.45f * Strength);
+			ShardMaterials[Index]->SetScalarParameterValue(TEXT("Glow"), 0.45f * Strength * ThreatCalm);
 		}
 	}
 	Show(ShieldRing);
@@ -643,7 +647,7 @@ void ADodgePowerFX::UpdateShield(float DeltaSeconds, float Time)
 	ShieldRing->SetWorldScale3D(FVector(2.3f * Grow, 2.3f * Grow, 0.25f));
 	if (ShieldRingMaterial)
 	{
-		ShieldRingMaterial->SetScalarParameterValue(TEXT("Fade"), 0.55f * Strength * (0.85f + 0.15f * FMath::Sin(Time * 3.f)));
+		ShieldRingMaterial->SetScalarParameterValue(TEXT("Fade"), 0.4f * Strength * ThreatCalm * (0.85f + 0.15f * FMath::Sin(Time * 3.f)));
 	}
 }
 
@@ -674,7 +678,7 @@ void ADodgePowerFX::UpdateFocus(float DeltaSeconds, float RealDeltaSeconds, floa
 		GhostCountdown -= RealDeltaSeconds;
 		if (bMoving && GhostCountdown <= 0.f)
 		{
-			GhostCountdown = bFocusing ? 0.06f : 0.09f;
+			GhostCountdown = bFocusing ? 0.08f : 0.11f;
 			UPoseableMeshComponent* Ghost = Ghosts[NextGhost];
 			Ghost->SetWorldTransform(Visible->GetComponentTransform());
 			Ghost->CopyPoseFromSkeletalComponent(Visible);
@@ -685,7 +689,7 @@ void ADodgePowerFX::UpdateFocus(float DeltaSeconds, float RealDeltaSeconds, floa
 	for (int32 Index = 0; Index < Ghosts.Num(); ++Index)
 	{
 		GhostAge[Index] += RealDeltaSeconds;
-		const float Life = 0.36f;
+		const float Life = 0.28f;
 		if (GhostAge[Index] >= Life)
 		{
 			Hide(Ghosts[Index]);
@@ -695,7 +699,7 @@ void ADodgePowerFX::UpdateFocus(float DeltaSeconds, float RealDeltaSeconds, floa
 		if (GhostMaterials[Index])
 		{
 			GhostMaterials[Index]->SetScalarParameterValue(TEXT("Fade"),
-				0.75f * Flicker * FocusIntensity * FMath::Square(1.f - GhostAge[Index] / Life));
+				0.4f * Flicker * FocusIntensity * ThreatCalm * FMath::Square(1.f - GhostAge[Index] / Life));
 		}
 	}
 
@@ -707,7 +711,7 @@ void ADodgePowerFX::UpdateFocus(float DeltaSeconds, float RealDeltaSeconds, floa
 		{
 			RippleCountdown = 0.85f;
 			DodgeFX::Shockwave(this, Dodger->GetFeetLocation() + FVector(0.f, 0.f, 3.f), FVector::UpVector, FocusViolet,
-				210.f, 1.3f, 3.2f, 0.55f * Flicker);
+				210.f, 1.1f, 3.5f, 0.32f * Flicker * ThreatCalm);
 		}
 	}
 }
@@ -837,7 +841,7 @@ void ADodgePowerFX::UpdateAura(float DeltaSeconds, float Time)
 	if (KickIntensity > 0.01f)
 	{
 		TargetColor = Ember;
-		TargetStrength = KickIntensity * EndingFlicker(Dodger->GetKickBackRemaining(), 3.f, Time);
+		TargetStrength = 0.75f * KickIntensity * EndingFlicker(Dodger->GetKickBackRemaining(), 3.f, Time);
 		Coverage = 0.f;
 		Bands = 0.8f;
 		BandSpeed = 7.f;
@@ -847,13 +851,13 @@ void ADodgePowerFX::UpdateAura(float DeltaSeconds, float Time)
 	else if (FocusIntensity > 0.01f)
 	{
 		TargetColor = FocusViolet;
-		TargetStrength = 0.7f * FocusIntensity;
+		TargetStrength = 0.45f * FocusIntensity;
 		Bands = 0.35f;
 	}
 	else if (GoldIntensity > 0.01f)
 	{
 		TargetColor = StyleGold;
-		TargetStrength = 0.55f * GoldIntensity;
+		TargetStrength = 0.38f * GoldIntensity;
 		Bands = 0.7f;
 		BandSpeed = 2.5f;
 	}
@@ -861,7 +865,7 @@ void ADodgePowerFX::UpdateAura(float DeltaSeconds, float Time)
 	{
 		// Super Speed: a lime rim that ripples fast.
 		TargetColor = FLinearColor(0.7f, 1.f, 0.2f);
-		TargetStrength = 0.36f * SpeedIntensity;
+		TargetStrength = 0.2f * SpeedIntensity;
 		Bands = 0.5f;
 		BandSpeed = 9.f;
 	}
@@ -869,7 +873,7 @@ void ADodgePowerFX::UpdateAura(float DeltaSeconds, float Time)
 	{
 		// Ice Skates: a cold glacier-blue rim, gliding slowly up him.
 		TargetColor = FLinearColor(0.55f, 0.85f, 1.f);
-		TargetStrength = 0.42f * SkatesIntensity;
+		TargetStrength = 0.28f * SkatesIntensity;
 		Bands = 0.3f;
 		BandSpeed = 2.f;
 	}
@@ -877,21 +881,21 @@ void ADodgePowerFX::UpdateAura(float DeltaSeconds, float Time)
 	{
 		// Cloud Step: a soft dawn-pink rim, rising slowly.
 		TargetColor = FLinearColor(1.f, 0.66f, 0.84f);
-		TargetStrength = 0.5f * CloudIntensity;
+		TargetStrength = 0.32f * CloudIntensity;
 		Bands = 0.25f;
 		BandSpeed = 1.5f;
 	}
 	else if (StillIntensity > 0.01f)
 	{
 		TargetColor = FLinearColor(0.4f, 1.f, 0.9f);
-		TargetStrength = 0.45f * StillIntensity;
+		TargetStrength = 0.3f * StillIntensity;
 		Bands = 0.15f;
 		BandSpeed = 0.6f;
 	}
 	else if (ShieldIntensity > 0.01f)
 	{
 		TargetColor = ShieldCyan;
-		TargetStrength = 0.3f * ShieldIntensity;
+		TargetStrength = 0.22f * ShieldIntensity;
 	}
 	if (TargetStrength > 0.01f)
 	{
@@ -942,8 +946,8 @@ void ADodgePowerFX::UpdateAura(float DeltaSeconds, float Time)
 		Bone(TEXT("calf_r"), FVector(0.f, 0.f, Floor + 50.f)).Z) + 18.f + 8.f * FMath::Sin(Time * 9.f);
 	const float Top = FMath::Lerp(Knees, Floor + 260.f, Coverage);
 	AuraMaterial->SetVectorParameterValue(TEXT("Color"), Color);
-	AuraMaterial->SetScalarParameterValue(TEXT("Glow"), 1.8f);
-	AuraMaterial->SetScalarParameterValue(TEXT("Fade"), Strength);
+	AuraMaterial->SetScalarParameterValue(TEXT("Glow"), 1.35f);
+	AuraMaterial->SetScalarParameterValue(TEXT("Fade"), Strength * ThreatCalm);
 	AuraMaterial->SetScalarParameterValue(TEXT("RimPower"), RimPower);
 	AuraMaterial->SetScalarParameterValue(TEXT("Core"), CoreGlow);
 	AuraMaterial->SetScalarParameterValue(TEXT("MaskTopZ"), Top);

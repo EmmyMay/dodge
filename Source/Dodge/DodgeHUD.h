@@ -116,11 +116,15 @@ private:
 	void DrawLivesAndFocus(FDodgeCanvas& C, const ADodgeCharacter* Player, const ADodgePlayerController* Controller);
 	void DrawWaveClock(FDodgeCanvas& C, const ADodgeGameMode* GameMode);
 	void DrawScore(FDodgeCanvas& C, const ADodgeGameMode* GameMode);
-	void DrawFeed(FDodgeCanvas& C, TConstArrayView<FDodgeScoreEvent> Events, float Top);
-	void DrawWorldPopups(FDodgeCanvas& C, TConstArrayView<FDodgeScoreEvent> Events, const ADodgeCharacter* Player);
+	/**
+	 * The callout lane: one main line (a move's name, a rating, a power-up) and at most one small line under it (the
+	 * points), in a fixed spot under the wave clock, never over the player or the weapons. The newest moment replaces
+	 * the one before (a big one holds a moment first); a move and the rating it earns share the line (BACKFLIP KICK,
+	 * a middle dot, PERFECT). bPoints false: no points line (practice, trailer frames).
+	 */
+	void DrawCallouts(FDodgeCanvas& C, TConstArrayView<FDodgeScoreEvent> Events, bool bPoints);
 	void DrawPowerCards(FDodgeCanvas& C, const ADodgeGameMode* GameMode, const ADodgeCharacter* Player, const ADodgePlayerController* Controller);
 	void DrawWaveBanner(FDodgeCanvas& C, const ADodgeGameMode* GameMode);
-	void DrawPowerAnnouncement(FDodgeCanvas& C);
 	void DrawHighScoreMoment(FDodgeCanvas& C);
 	void DrawHints(FDodgeCanvas& C, const ADodgeGameMode* GameMode, bool bGamepad);
 	void DrawThreatArrows(FDodgeCanvas& C);
@@ -294,6 +298,8 @@ private:
 	float SpeedLineBlend = 0.f;
 	float StillWaterBlend = 0.f;
 	float WaveBannerAlpha = 0.f;
+	/** How much of the NEW HIGH SCORE moment shows this frame (it shares the callout lane, and wins it). */
+	float HighScoreAlpha = 0.f;
 
 	/** A real blur behind the pause menu: depth of field focused right at the lens, faded in while paused. */
 	UPROPERTY(Transient)
