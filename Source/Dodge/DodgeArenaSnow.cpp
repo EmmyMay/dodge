@@ -298,7 +298,7 @@ void ADodgeGameMode::BuildSnowArena()
 	auto CastThroughProxy = [&](UStaticMeshComponent* Component)
 	{
 		UStaticMesh* Mesh = Component ? Component->GetStaticMesh() : nullptr;
-		if (!Mesh || !Mesh->IsNaniteEnabled() || Component->IsForceDisableNanite() || !Component->CastShadow || !Component->GetOwner())
+		if (!Mesh || !Mesh->HasValidNaniteData() || Component->IsForceDisableNanite() || !Component->CastShadow || !Component->GetOwner())
 		{
 			return;
 		}
