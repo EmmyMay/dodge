@@ -32,6 +32,8 @@ public:
 	/** Bursts into smoke. bStruck: a weapon went through it (a bigger burst). */
 	void Pop(bool bStruck);
 	bool IsPopped() const { return bPopped; }
+	/** Other colours than the clone's smoke (Tsuki's foxfire after-image): the body, its rim and the smoke off it. */
+	void SetColors(const FLinearColor& Ink, const FLinearColor& Rim, const FLinearColor& SmokeTint);
 	float GetAge() const { return Age; }
 
 private:
@@ -44,6 +46,9 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> RimMaterial;
 
+	FLinearColor InkColor = FLinearColor(0.018f, 0.012f, 0.04f);
+	FLinearColor RimColor = FLinearColor(0.6f, 0.55f, 1.f);
+	FLinearColor SmokeColor = FLinearColor(0.07f, 0.06f, 0.11f);
 	FVector AimPoint = FVector::ZeroVector;
 	FVector Feet = FVector::ZeroVector;
 	float LifeSeconds = 3.f;

@@ -2,6 +2,7 @@
 
 #include "DodgeCharacter.h"
 #include "DodgeFX.h"
+#include "DodgeHero.h"
 #include "DodgeGameMode.h"
 #include "DodgeLauncher.h"
 #include "DodgePickup.h"
@@ -340,7 +341,9 @@ void ADodgeProjectile::Tick(float DeltaSeconds)
 		if (EmberCountdown <= 0.f)
 		{
 			EmberCountdown = 0.025f;
-			const FLinearColor Ember = FMath::Lerp(ADodgePickup::GetColor(EDodgePower::KickBack), FLinearColor(1.f, 0.72f, 0.32f), FMath::FRand());
+			FLinearColor ReturnMain, ReturnBright;
+			GetReturnColors(ReturnStyle, ReturnMain, ReturnBright);
+			const FLinearColor Ember = FMath::Lerp(ReturnMain, ReturnBright, FMath::FRand());
 			DodgeFX::Motes(this, GetActorLocation(), Ember, 1, GetRadius(Type) * 0.5f, 40.f, 0.9f, 0.45f);
 		}
 		const float Throb = 1.f + 0.12f * FMath::Sin(GetWorld()->GetTimeSeconds() * 40.f);
@@ -488,12 +491,39 @@ void ADodgeProjectile::Shatter(const FLinearColor& Accent)
 	Destroy();
 }
 
-void ADodgeProjectile::KickBack()
+void ADodgeProjectile::GetReturnColors(int32 Style, FLinearColor& OutMain, FLinearColor& OutBright)
+{
+	switch (DodgeHero::FromIndex(Style))
+	{
+	case EDodgeHero::Kaede:
+		// Cold steel with her red in it: the blade she turned, not fire.
+		OutMain = FLinearColor(0.75f, 0.82f, 1.f);
+		OutBright = FLinearColor(1.f, 0.36f, 0.4f);
+		break;
+	case EDodgeHero::Tsuki:
+		// Foxfire: a pale blue flame with a white heart.
+		OutMain = FLinearColor(0.3f, 0.62f, 1.f);
+		OutBright = FLinearColor(0.85f, 0.95f, 1.f);
+		break;
+	default:
+		OutMain = ADodgePickup::GetColor(EDodgePower::KickBack);
+		OutBright = FLinearColor(1.f, 0.72f, 0.32f);
+		break;
+	}
+}
+
+void ADodgeProjectile::KickBack(int32 Style)
 {
 	if (bReturned || bSpent)
 	{
 		return;
 	}
+	if (Style < 0)
+	{
+		const ADodgeCharacter* Dodger = Cast<ADodgeCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+		Style = static_cast<int32>(Dodger ? Dodger->GetHero() : EDodgeHero::James);
+	}
+	ReturnStyle = Style;
 	// Kicked out of Still Water: it flies again (home, from here).
 	SetFrozen(false);
 	bReturned = true;
@@ -527,8 +557,8 @@ void ADodgeProjectile::KickBack()
 
 	// The bevel warms to an ember glint, and the streak behind it becomes a fine ember thread: a thin bright core
 	// that fades out along its length, so the way home reads as one clean line.
-	const FLinearColor Ember = ADodgePickup::GetColor(EDodgePower::KickBack);
-	const FLinearColor Gold(1.f, 0.72f, 0.32f);
+	FLinearColor Ember, Gold;
+	GetReturnColors(ReturnStyle, Ember, Gold);
 	Paint(EdgePart, FMath::Lerp(FLinearColor(1.f, 0.9f, 0.78f), Ember, 0.5f), 0.55f, 1.f, 0.05f);
 	SetRim(Ember, RimGlow * 0.8f); // On its way home it is no threat: a calmer ember outline.
 	const float Radius = GetRadius(Type);
@@ -589,16 +619,16 @@ void ADodgeProjectile::UpdateReturn(float DeltaSeconds)
 	// The hit: a white-hot burst on the ninja, a ring of ember light thrown off them, another across their
 	// pedestal, a shower of embers and a brief warm light over the spot.
 	{
-		const FLinearColor Ember = ADodgePickup::GetColor(EDodgePower::KickBack);
-		const FLinearColor Gold(1.f, 0.72f, 0.32f);
-		DodgeFX::Flash(this, Target, FLinearColor(1.f, 0.42f, 0.1f), 70.f, 0.22f);
-		DodgeFX::Flash(this, Target, FLinearColor(1.f, 0.8f, 0.55f), 22.f, 0.1f);
+		FLinearColor Ember, Gold;
+		GetReturnColors(ReturnStyle, Ember, Gold);
+		DodgeFX::Flash(this, Target, ReturnStyle == 0 ? FLinearColor(1.f, 0.42f, 0.1f) : Ember, 70.f, 0.22f);
+		DodgeFX::Flash(this, Target, ReturnStyle == 0 ? FLinearColor(1.f, 0.8f, 0.55f) : Gold, 22.f, 0.1f);
 		DodgeFX::Shockwave(this, Target, Direction, Ember, 170.f, 0.35f, 3.5f, 1.f);
 		DodgeFX::Shockwave(this, FVector(Home->GetActorLocation().X, Home->GetActorLocation().Y, Target.Z - 60.f), FVector::UpVector,
 			Ember, 260.f, 0.55f, 3.f, 0.9f);
 		DodgeFX::Sparks(this, Target, -Direction + FVector(0.f, 0.f, 0.6f), Gold, 16, 900.f, 0.7f);
 		DodgeFX::Motes(this, Target, Ember, 10, 40.f, 140.f, 1.1f, 0.9f);
-		DodgeFX::LightFlash(this, Target, FLinearColor(1.f, 0.5f, 0.22f), 60.f, 520.f, 0.4f);
+		DodgeFX::LightFlash(this, Target, ReturnStyle == 0 ? FLinearColor(1.f, 0.5f, 0.22f) : Ember, 60.f, 520.f, 0.4f);
 	}
 	Home->KnockOut(GameMode ? GameMode->GetKickBackStunSeconds() : 6.f, Target, Direction);
 	// The payoff lands with a small thump of the camera.
@@ -608,7 +638,7 @@ void ADodgeProjectile::UpdateReturn(float DeltaSeconds)
 	}
 	if (GameMode)
 	{
-		GameMode->RegisterReturnToSender(Target);
+		GameMode->RegisterReturnToSender(Target, ReturnStyle);
 	}
 	Destroy();
 }

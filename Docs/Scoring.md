@@ -283,7 +283,8 @@ level.
 ### The leaderboard
 
 The leaderboard is the top 10 scores on this computer, from every profile. Each line shows the name, score, grade,
-date and the player's level at the time.
+date and the player's level at the time, and a diamond with the hero's initial in the hero's colour. All three
+heroes share one board.
 
 ## Practice scores nothing
 
@@ -302,3 +303,42 @@ either: lose every life and the hearts fill again. The close-call meter shows ho
 The one thing practice keeps is the **move drills** list: each move and combo you do in practice is ticked off on
 your profile for good. Drills give no XP and no badges. To play for real, choose PLAY LEVEL N FOR REAL from the
 practice menu.
+
+## Heroes
+
+PLAY opens the hero page: James, Kaede or Tsuki. Left and right (the stick, the arrows or A and D), or the mouse over
+a tab, show each one live, turning slowly; Cross, Enter or a click plays as them. The pick is remembered in your
+profile. The practice setup has its own PLAY AS row, which is never remembered. The hero's art is on R3 (R on the
+keyboard); T taunts for everyone, and R3 is still James's taunt, since he has no art.
+
+**James, the Outsider (flow).** His chain fades 30% slower. A move that is not a sidestep and differs from his last two
+moves is a FLOW link: it adds one more to the chain and shows FLOW after the move's name. His Kick Back is a kick:
+crescent, martelo, chapa and queshada in turn. The blade's return scores RETURN TO SENDER.
+
+**Kaede, the Still Blade (iaido).** Hold the art and she drops into her stance. She is rooted and turns in place with
+the stick. Let go and she draws. Every blade (shuriken, kunai, skimmer) in an arc of 110 degrees in front of her, up
+to about 2.2 m, is cut. So is any blade that enters the arc in the next 0.12 seconds.
+- Each blade cut is a STEEL CUT: 80 points x the multiplier for each blade, counted as a dodge (an acrobatic one) and
+  a link in the chain.
+- A blade cut in its last 0.15 seconds before it would hit her is a PERFECT DRAW: it scores double and counts as two
+  links.
+- She cannot cut a fuma (too big), an icicle, or anything behind her.
+- After the cut she resheathes for 0.6 seconds, rooted and open.
+- She runs at 90%. Her air flips, flicks and leaping somersaults share a 1.5-second cooldown (the side somersault is
+  free).
+- Her Kick Back is a return cut: the blade flies home and scores RETURN CUT. A blade she has kicked back is still cut
+  by a draw.
+
+**Tsuki, the Fox of the Pass (rewind step).** Press the art and she snaps back to where she stood one second ago,
+leaving a foxfire after-image. It recharges in 6 seconds. A weapon that passes within 0.4 seconds of the step is a FOX
+STEP: an acrobatic dodge. Arriving gives no invulnerability, so she can step back into a blade. She has two lives, not
+three. Her Kick Back is foxfire: the blade burns blue, homes in on its thrower and scores FOXFIRE.
+
+**Stars and lives.** Stars count the lives lost, not the lives left, so Tsuki's two lives do not cap her at two stars.
+Her life bonus at the end is smaller, because she has fewer lives to keep.
+
+**Power-ups by hero.** Every power-up and perk works for every hero.
+- Super Speed does not outrun a blade while Kaede is in her stance.
+- Under Still Water, frozen blades can be cut, but a cut there is never a PERFECT DRAW.
+- On Ice Skates, the stance stops Kaede dead, and Tsuki's rewind still works.
+- Shadow Clone copies whichever hero is shown. Tsuki's after-image is not a decoy.

@@ -171,7 +171,7 @@ void UDodgeHeadbandTails::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		return;
 	}
 	// Seen exactly when the character is, with the same power-up aura.
-	const bool bShown = Skin->IsVisible() && !Skin->bHiddenInGame;
+	const bool bShown = !bSuppressed && Skin->IsVisible() && !Skin->bHiddenInGame;
 	if (IsVisible() != bShown)
 	{
 		SetVisibility(bShown);

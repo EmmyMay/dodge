@@ -205,7 +205,7 @@ void ADodgeHUD::DrawHUD()
 			Stack.RemoveAll([](EDodgeScreen Screen)
 			{
 				return Screen == EDodgeScreen::PracticeSetup || Screen == EDodgeScreen::PracticePause || Screen == EDodgeScreen::PracticePowers
-					|| Screen == EDodgeScreen::PracticeDrills;
+					|| Screen == EDodgeScreen::PracticeDrills || Screen == EDodgeScreen::HeroSelect;
 			});
 			if (Stack.Num() != Before)
 			{
@@ -237,6 +237,8 @@ void ADodgeHUD::DrawHUD()
 	if (MutablePlayer)
 	{
 		MutablePlayer->SetTitleCamera(GameMode->IsWaitingToStart() && Stack.Contains(EDodgeScreen::Title) && GetScreen() != EDodgeScreen::Settings);
+		// The hero page: the hero turns slowly on the spot, the camera closer (ADodgeCharacter::SetPreviewTurn).
+		MutablePlayer->SetPreviewTurn(GameMode->IsWaitingToStart() && GetScreen() == EDodgeScreen::HeroSelect);
 		if (bPaused)
 		{
 			MutablePlayer->TickCameraWhilePaused(UIDelta);
@@ -634,6 +636,11 @@ void ADodgeHUD::DrawLivesAndFocus(FDodgeCanvas& C, const ADodgeCharacter* Player
 		}
 		// The least Focus can start with.
 		C.Rect(Left + BarW * 0.2f, BarY - 2.f * S, 1.5f * S, BarH + 4.f * S, WithAlpha(Paper, 0.35f));
+	}
+	// Kaede's and Tsuki's art: its button and whether it is ready.
+	if (Player && Player->HasHeroArt())
+	{
+		DrawHeroArtPrompt(C, Player, Left, TopLine * S + 86.f * S);
 	}
 }
 

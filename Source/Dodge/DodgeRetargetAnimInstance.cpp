@@ -1,5 +1,6 @@
 #include "DodgeRetargetAnimInstance.h"
 
+#include "DodgeCharacter.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Retargeter/IKRetargeter.h"
@@ -7,6 +8,15 @@
 FAnimInstanceProxy* UDodgeRetargetAnimInstance::CreateAnimInstanceProxy()
 {
 	FDodgeRetargetProxy* Proxy = new FDodgeRetargetProxy(this);
+	// Character select: the hero being played says which retargeter fits the mesh (James's when hers is missing).
+	if (!Retargeter)
+	{
+		const USkeletalMeshComponent* Skin = Cast<USkeletalMeshComponent>(GetOuter());
+		if (const ADodgeCharacter* Dodger = Skin ? Cast<ADodgeCharacter>(Skin->GetOwner()) : nullptr)
+		{
+			Retargeter = Dodger->GetHeroRetargeter();
+		}
+	}
 	if (!Retargeter)
 	{
 		Retargeter = LoadObject<UIKRetargeter>(nullptr, TEXT("/Game/Dodge/Player/RTG_Manny_To_Player.RTG_Manny_To_Player"));

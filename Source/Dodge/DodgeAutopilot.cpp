@@ -1237,6 +1237,125 @@ namespace
 		return FVector(380.f * FMath::Cos(Angle), 380.f * FMath::Sin(Angle), 0.f);
 	}
 
+	// ---- Heroes (25 Dec 2026): Kaede's iaido and Tsuki's rewind step, used as a player would ----
+
+	/** Kaede: holds her stance for a blade she can cut coming in front, and lets go in its last moment. True while it runs. */
+	bool TickKaede(ADodgeCharacter* Dodger, const TArray<FThreat>& Threats, bool bFree)
+	{
+		static double ReadySince = -1.0;
+		UWorld* World = Dodger->GetWorld();
+		const double Now = WorldNow(World);
+		const FVector Body = Dodger->GetActorLocation();
+		const float FumaRadius = ADodgeProjectile::GetRadius(EDodgeProjectileType::Fuma);
+		// The nearest blade she could cut (if she turned to it), and how soon anything she cannot cut arrives.
+		const FThreat* Cut = nullptr;
+		float CutSeconds = 1.e6f;
+		float Uncuttable = 1.e6f;
+		for (const FThreat& Threat : Threats)
+		{
+			if (Threat.bIcicle)
+			{
+				if (FVector::Dist2D(Threat.P, Body) < Threat.R + 120.f)
+				{
+					Uncuttable = FMath::Min(Uncuttable, Threat.Impact);
+				}
+				continue;
+			}
+			const float Seconds = ADodgeCharacter::SecondsToBody(Body, Threat.P, Threat.V, Threat.R);
+			if (Seconds > 5.f)
+			{
+				continue;
+			}
+			// Only one that would really reach her: its line passes within a metre of her.
+			const FVector Dir = Threat.V.GetSafeNormal();
+			const float Miss = FVector::CrossProduct(Body - Threat.P, Dir).Size();
+			if (Miss > 100.f + Threat.R)
+			{
+				continue;
+			}
+			if (Threat.R >= FumaRadius - 1.f)
+			{
+				Uncuttable = FMath::Min(Uncuttable, Seconds);
+				continue;
+			}
+			if (Seconds < CutSeconds)
+			{
+				CutSeconds = Seconds;
+				Cut = &Threat;
+			}
+		}
+		if (Dodger->IsIaidoReady())
+		{
+			const bool bTooLong = Now - ReadySince > 1.6;
+			if (Cut && !bTooLong)
+			{
+				Dodger->SteerHeroArt((Cut->P - Body).GetSafeNormal2D());
+				const FVector Forward = Dodger->GetActorForwardVector();
+				const bool bInArc = ADodgeCharacter::IaidoCanCut(Body, Forward, Cut->P, Cut->R, EDodgeProjectileType::Shuriken);
+				if (!(bInArc && CutSeconds <= 0.1f))
+				{
+					Dodger->HoldHeroArt(); // Still holding: release when it is in the arc and all but on her.
+				}
+				else
+				{
+					LogPilot(World, TEXT("iaido"), FString::Printf(TEXT("%.2f,%.0f,%d,0"), CutSeconds, FVector::Dist2D(Cut->P, Body),
+						Threats.Num()));
+					Dodger->ReleaseIaido();
+				}
+			}
+			return true; // Not held: released this frame (no blade left, or held too long).
+		}
+		if (Dodger->GetCurrentMove() == EDodgeMove::Iaido)
+		{
+			return true; // Cutting or resheathing.
+		}
+		if (bFree && Cut && CutSeconds > 0.3f && CutSeconds < 0.8f && Uncuttable > 1.3f)
+		{
+			Dodger->HoldHeroArt();
+			ReadySince = Now;
+			LogPilot(World, TEXT("ready"), FString::Printf(TEXT("%.2f,%.0f,%d,0"), CutSeconds, FVector::Dist2D(Cut->P, Body), Threats.Num()));
+			return true;
+		}
+		return false;
+	}
+
+	/** Tsuki: with no dodge that works, steps back to where she was if nothing will be there soon. True if she did. */
+	bool TryTsukiRewind(ADodgeCharacter* Dodger, const TArray<FThreat>& Threats)
+	{
+		bool bValid = false;
+		const FVector Feet = Dodger->GetRewindTarget(bValid);
+		if (!bValid || Dodger->GetHeroArtCooldown01() > 0.f)
+		{
+			return false;
+		}
+		const FVector Chest = Feet + FVector(0.f, 0.f, 100.f);
+		for (const FThreat& Threat : Threats)
+		{
+			if (Threat.bIcicle)
+			{
+				if (Threat.Impact < 0.9f && FVector::Dist2D(Threat.P, Feet) < Threat.R + 70.f)
+				{
+					return false;
+				}
+				continue;
+			}
+			// Its path over the next 0.7 s against where she would stand.
+			for (float T = 0.f; T <= 0.7f; T += 0.05f)
+			{
+				if (FVector::Dist(Threat.P + Threat.V * T, Chest) < Threat.R + 75.f)
+				{
+					return false;
+				}
+			}
+		}
+		if (!Dodger->TryRewind())
+		{
+			return false;
+		}
+		LogPilot(Dodger->GetWorld(), TEXT("rewind"), FString::Printf(TEXT("%.0f,%.0f,%d,0"), Feet.X, Feet.Y, Threats.Num()));
+		return true;
+	}
+
 	void TickPlay(ADodgePlayerController* Controller, ADodgeCharacter* Dodger, ADodgeGameMode* GameMode)
 	{
 		FAutopilot& A = Pilot();
@@ -1465,12 +1584,19 @@ namespace
 		}
 		const bool bFree = !A.bActive && !Dodger->IsPerformingMove() && !Move->IsFalling() && Now >= A.CooldownUntil
 			&& A.PendingFlipAt < 0.0 && !bHockey;
+		// Kaede: her stance first, for a blade she can cut; while it runs, nothing else is planned.
+		if (Dodger->GetHero() == EDodgeHero::Kaede && !Move->IsFalling() && TickKaede(Dodger, Threats, bFree))
+		{
+			return;
+		}
+		bool bTrouble = false; // Tsuki: no move works (or the one playing will not): her rewind step, if it is safe.
 		if (!bFree && A.Tables.Num() == VarCount && GFrameCounter % 3 == 0)
 		{
 			FPlan Busy;
 			EvaluatePlan(S, Threats, Busy);
 			if (Busy.Clearance < 0.f)
 			{
+				bTrouble = true;
 				LogPilot(World, TEXT("busy"), FString::Printf(TEXT("%s,%.1f,%d,%d"), *VarName(A.ActiveVar), Busy.Clearance, A.bActive ? 1 : 0,
 					Dodger->IsPerformingMove() ? 1 : 0));
 			}
@@ -1503,6 +1629,7 @@ namespace
 				}
 				if (bNeed && (bWait || !Best0 || Best0->Clearance < 0.f))
 				{
+					bTrouble |= !bWait;
 					LogPilot(World, bWait ? TEXT("wait") : TEXT("stuck"), FString::Printf(TEXT("%.1f,%s,%.1f,%d"), Continue.Clearance,
 						Best0 ? *VarName(Best0->Var) : TEXT("none"), Best0 ? Best0->Clearance : -999.f, Threats.Num()));
 				}
@@ -1518,6 +1645,14 @@ namespace
 			}
 		}
 
+		if (bTrouble && Dodger->GetHero() == EDodgeHero::Tsuki && TryTsukiRewind(Dodger, Threats))
+		{
+			// The step ended whatever move was playing: the plan is over.
+			A.bActive = false;
+			A.LastMoveEnd = Now;
+			A.PendingFlipAt = -1.0;
+			return;
+		}
 		if (!Dodger->IsSelfPropelled() && !Move->IsFalling() && !Steer.IsNearlyZero())
 		{
 			Dodger->AddMovementInput(Steer, 1.f);

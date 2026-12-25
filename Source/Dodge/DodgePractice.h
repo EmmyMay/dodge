@@ -15,6 +15,8 @@ struct FDodgePracticeOptions
 {
 	/** 1 to ADodgeGameMode::LevelCount; 0 until the setup screen first opens (then: the level loaded). */
 	int32 Level = 0;
+	/** The hero to practise as (EDodgeHero); -1 until the setup screen opens (then: the session's). Never remembered. */
+	int32 Hero = -1;
 	/** The ninjas throw at all (B / the touchpad toggles it in practice). */
 	bool bThrowing = true;
 	/** Which weapons come. At least one stays on. */

@@ -95,6 +95,8 @@ namespace
 		const FVector Right = FVector::CrossProduct(FVector::UpVector, Ahead);
 		return -Right * Drift.X + Ahead * Drift.Y;
 	}
+	/** The moves with a variant (ADodgeCharacter::PickVariant), one bit each. */
+	enum EVariantSlot : int32 { AirFlipSlot, FrontSomersaultSlot, BackSomersaultSlot, SideFlickSlot, SlideVariantSlot };
 	/** A weapon passing this close (cm, surface to surface) while mid-move is a perfect dodge. */
 	constexpr float PerfectDodgeGap = 45.f; // Same as the score's PerfectGap, so a perfect dodge is perfect everywhere.
 }
@@ -361,6 +363,10 @@ void ADodgeCharacter::BeginPlay()
 	DefaultMaxWalkSpeed = GetCharacterMovement()->MaxWalkSpeed;
 	DefaultMaxWalkSpeedCrouched = GetCharacterMovement()->MaxWalkSpeedCrouched;
 
+	// Character select (DodgeCharacterHero.cpp): the new acrobatics, then the hero picked for this session.
+	LoadHeroClips();
+	ApplyHero(DodgeHero::GetSession(this));
+
 	// The score that builds with the waves (DodgeMusic.cpp).
 	StartMusic();
 }
@@ -471,12 +477,15 @@ void ADodgeCharacter::UpdateCamera(float RealDeltaSeconds)
 	}
 	const float Title = TitleCamBlend * TitleCamBlend * (3.f - 2.f * TitleCamBlend);
 	const float Sway = FMath::Sin(TitleCamClock * (2.f * PI / 56.f) - 0.6f);
-	const float TitlePitch = -11.f - 3.f * FMath::Sin(TitleCamClock * (2.f * PI / 37.f));
-	const float TitleYaw = -14.f + 20.f * Sway;
-	const float TitleArm = 1380.f + 120.f * FMath::Sin(TitleCamClock * (2.f * PI / 43.f) + 1.1f);
-	const float TitleFOV = 44.f;
-	const float TitleSide = -250.f;
-	const float TitleAim = 150.f;
+	// The hero select page (25 Dec 2026): in closer and still, the hero on the right of the screen, turning on the spot.
+	PreviewCamBlend = FMath::Clamp(PreviewCamBlend + (bPreviewTurn && bWantTitle ? Delta : -Delta) / 0.8f, 0.f, 1.f);
+	const float Close = PreviewCamBlend * PreviewCamBlend * (3.f - 2.f * PreviewCamBlend);
+	const float TitlePitch = FMath::Lerp(-11.f - 3.f * FMath::Sin(TitleCamClock * (2.f * PI / 37.f)), -5.f, Close);
+	const float TitleYaw = FMath::Lerp(-14.f + 20.f * Sway, -18.f, Close);
+	const float TitleArm = FMath::Lerp(1380.f + 120.f * FMath::Sin(TitleCamClock * (2.f * PI / 43.f) + 1.1f), 860.f, Close);
+	const float TitleFOV = FMath::Lerp(44.f, 38.f, Close);
+	const float TitleSide = FMath::Lerp(-250.f, -100.f, Close);
+	const float TitleAim = FMath::Lerp(150.f, 105.f, Close);
 
 	const float Pitch = FMath::Lerp(CameraPitch * (1.f - 0.4f * Push) * (1.f - 0.3f * DeathCamBlend), TitlePitch, Title);
 	const float Yaw = CameraYaw + FMath::FindDeltaAngleDegrees(CameraYaw, TitleYaw) * Title;
@@ -554,6 +563,8 @@ void ADodgeCharacter::Tick(float DeltaSeconds)
 		UpdateMove(DeltaSeconds);
 	}
 	TickStand(DeltaSeconds);
+	// The hero's art and the session's pick (DodgeCharacterHero.cpp).
+	TickHero(DeltaSeconds);
 
 	// The floor underfoot (level 2's snow and ice, the Ice Skates) and Super Speed's faster run: DodgeCharacterSnow.cpp.
 	UpdateFooting(DeltaSeconds);
@@ -604,6 +615,22 @@ void ADodgeCharacter::Tick(float DeltaSeconds)
 		if (KickFacingRemaining <= 0.f && !IsPerformingMove())
 		{
 			GetCharacterMovement()->bOrientRotationToMovement = true;
+			if (bKickClipWindowed)
+			{
+				// Only the kick (or Kaede's cut) of a longer take: the rest of it blends away.
+				if (UAnimInstance* Animation = GetMesh()->GetAnimInstance())
+				{
+					Animation->StopSlotAnimation(0.2f, MoveSlot);
+				}
+			}
+		}
+		if (KickFacingRemaining <= 0.f)
+		{
+			bKickClipWindowed = false;
+			if (bKatanaInHand && CurrentMove != EDodgeMove::Iaido)
+			{
+				SetKatanaInHand(false);
+			}
 		}
 	}
 	if (HasKickBack())
@@ -658,18 +685,45 @@ bool ADodgeCharacter::UseKickBack(const FVector& WeaponLocation)
 	}
 
 	// Free to move: turn and kick. The crescent kick clip is the combo's, played fast and on the spot (no leap),
-	// so it reads as a reflex rather than a move, and the player keeps control throughout.
+	// so it reads as a reflex rather than a move, and the player keeps control throughout. Since 25 Dec 2026 his kicks
+	// take turns: the crescent, then the capoeira martelo, chapa and queshada (only their kick, from the measured feet).
+	// Kaede and Tsuki send it home their own way (UseHeroKickBack).
 	const FVector ToWeapon = (WeaponLocation - GetActorLocation()).GetSafeNormal2D();
 	const int32 Crescent = static_cast<int32>(EDodgeCombo::Crescent);
 	UAnimSequenceBase* Clip = ComboAnimations.IsValidIndex(Crescent) ? ComboAnimations[Crescent].Get() : nullptr;
-	if (!IsPerformingMove() && Clip && Clip->GetPlayLength() > 0.f && !ToWeapon.IsNearlyZero())
+	float KickStart = 0.f;
+	float KickLength = Clip ? Clip->GetPlayLength() : 0.f;
+	bool bWindowed = false;
+	if (Hero == EDodgeHero::James && !KickAnimations.IsEmpty())
+	{
+		const int32 Turn = KickTurn++ % (KickAnimations.Num() + 1);
+		if (Turn > 0 && KickAnimations[Turn - 1])
+		{
+			Clip = KickAnimations[Turn - 1];
+			KickLength = Clip->GetPlayLength();
+			float Start = 0.f, End = 0.f;
+			if (GetMeasuredKick(Clip, Start, End))
+			{
+				KickStart = Start;
+				KickLength = End - Start;
+				bWindowed = true;
+			}
+		}
+	}
+	if (Hero != EDodgeHero::James)
+	{
+		UseHeroKickBack(WeaponLocation);
+	}
+	else if (!IsPerformingMove() && Clip && KickLength > 0.f && !ToWeapon.IsNearlyZero())
 	{
 		SetActorRotation(FRotator(0.f, ToWeapon.Rotation().Yaw, 0.f));
-		if (UAnimInstance* Animation = GetMesh()->GetAnimInstance())
+		// A longer take's kick plays a little slower than the crescent's whole clip would (at most 2.6x its speed).
+		const float Rate = bWindowed ? FMath::Clamp(KickLength / KickAnimationSeconds, 1.f, 2.6f) : KickLength / KickAnimationSeconds;
+		if (PlayMoveClip(Clip, Rate, KickStart, 0.04f, 0.2f))
 		{
-			Animation->PlaySlotAnimationAsDynamicMontage(Clip, MoveSlot, 0.04f, 0.2f, Clip->GetPlayLength() / KickAnimationSeconds, 1);
 			GetCharacterMovement()->bOrientRotationToMovement = false;
-			KickFacingRemaining = KickAnimationSeconds;
+			KickFacingRemaining = KickLength / Rate;
+			bKickClipWindowed = bWindowed;
 		}
 	}
 	ADodgeGameMode::PlayDodgeSound(this, EDodgeSound::Whoosh, 0.75f, 1.25f);
@@ -728,9 +782,9 @@ void ADodgeCharacter::UpdateFootsteps()
 
 void ADodgeCharacter::JumpOrFlip(const FVector& InputDirection)
 {
-	if (bDead)
+	if (bDead || CurrentMove == EDodgeMove::Iaido)
 	{
-		return;
+		return; // Kaede's stance roots her: no jumping out of it.
 	}
 
 	UCharacterMovementComponent* Move = GetCharacterMovement();
@@ -763,7 +817,8 @@ void ADodgeCharacter::JumpOrFlip(const FVector& InputDirection)
 	}
 
 	// In the air: one flip per jump, which also jumps again. Pushing a direction flips forward, else backward.
-	if (!bAirFlipUsed && !IsPerformingMove())
+	// (Kaede's flips share a cooldown; the running flip takes turns with the front flip for James and Tsuki.)
+	if (!bAirFlipUsed && !IsPerformingMove() && UseKaedeFlip())
 	{
 		LastAirJumpWorldTime = GetWorld()->GetTimeSeconds();
 		bAirFlipUsed = true;
@@ -777,6 +832,11 @@ void ADodgeCharacter::JumpOrFlip(const FVector& InputDirection)
 		else
 		{
 			LaunchCharacter(Forward * 250.f + FVector(0.f, 0.f, FlipJumpZ), false, true);
+			if (PickVariant(AirFlipSlot, RunFlipAnimation))
+			{
+				MoveAnimationOverride = RunFlipAnimation;
+				MoveVariantName = TEXT("RUNNING FLIP");
+			}
 			StartMove(EDodgeMove::Flip, FlipDuration, Forward);
 			ADodgeGameMode::PlayDodgeSound(this, EDodgeSound::Whoosh, 0.8f);
 		}
@@ -839,8 +899,14 @@ bool ADodgeCharacter::TryCorkscrew(const FVector& Direction)
 	{
 		return false;
 	}
-	bAirFlipUsed = true; // The leap is this jump's air move.
 	const FVector Along = Direction.GetSafeNormal2D();
+	// Kaede's leaping somersaults (and the twist) share her flip cooldown; the side somersault stays on the floor.
+	const bool bSideSomersault = !Along.IsNearlyZero() && FMath::Abs(FVector::DotProduct(Along, GetActorForwardVector())) <= 0.7f;
+	if (!bSideSomersault && !UseKaedeFlip())
+	{
+		return false;
+	}
+	bAirFlipUsed = true; // The leap is this jump's air move.
 	if (Along.IsNearlyZero())
 	{
 		// No direction: the butterfly twist, carried a little the way the body faces.
@@ -857,11 +923,21 @@ bool ADodgeCharacter::TryCorkscrew(const FVector& Direction)
 		if (Ahead > 0.7f)
 		{
 			MoveAnimationOverride = FlipAnimation;
+			if (PickVariant(FrontSomersaultSlot, FrontFlipKickAnimation))
+			{
+				MoveAnimationOverride = FrontFlipKickAnimation;
+				MoveVariantName = TEXT("FRONT FLIP KICK");
+			}
 		}
 		else if (Ahead < -0.7f)
 		{
 			MoveAnimationOverride = BackFlipAnimation;
 			Duration = BackFlipDuration;
+			if (PickVariant(BackSomersaultSlot, StandBackflipAnimation))
+			{
+				MoveAnimationOverride = StandBackflipAnimation;
+				MoveVariantName = TEXT("STANDING BACKFLIP");
+			}
 		}
 		else
 		{
@@ -897,7 +973,7 @@ bool ADodgeCharacter::TryFlick(const FVector& Direction)
 		return false;
 	}
 	const FVector Along = Direction.GetSafeNormal2D();
-	if (Along.IsNearlyZero())
+	if (Along.IsNearlyZero() || !UseKaedeFlip())
 	{
 		return false;
 	}
@@ -925,6 +1001,25 @@ bool ADodgeCharacter::TryFlick(const FVector& Direction)
 		JumpZ = FlickJumpZ - 260.f;
 		Speed = FlickSpeed * 1.1f;
 		Duration = 1.1f;
+		if (PickVariant(SideFlickSlot, CorkscrewEvadeAnimation))
+		{
+			MoveAnimationOverride = CorkscrewEvadeAnimation;
+			MoveVariantName = TEXT("CORKSCREW EVADE");
+			JumpZ = FlickJumpZ - 120.f; // A higher spin than the aerial's.
+		}
+	}
+	if (Hero == EDodgeHero::Kaede)
+	{
+		// Kaede has no twisting flip and no stylish backflip: a plain front flip and backflip instead.
+		if (MoveAnimationOverride == TwistFlipAnimation)
+		{
+			MoveAnimationOverride = FlipAnimation;
+		}
+		else if (MoveAnimationOverride == AerialBackFlipAnimation)
+		{
+			MoveAnimationOverride = BackFlipAnimation;
+			JumpZ = FlickJumpZ;
+		}
 	}
 	LaunchCharacter(Along * Speed + FVector(0.f, 0.f, JumpZ), true, true);
 	StartMove(EDodgeMove::Corkscrew, Duration, Along);
@@ -1007,7 +1102,8 @@ bool ADodgeCharacter::TryCombo(EDodgeCombo Combo, const FVector& Direction)
 	// The first of the two buttons may already have started its own move: cut it short if it only just began.
 	// (Not the taunt, which is one button, and not a hard landing, which is committed for a moment.)
 	const bool bJustStartedMove = !bTaunt && IsPerformingMove() && MoveElapsed < 0.4f
-		&& CurrentMove != EDodgeMove::Stagger && CurrentMove != EDodgeMove::Combo && CurrentMove != EDodgeMove::Landing;
+		&& CurrentMove != EDodgeMove::Stagger && CurrentMove != EDodgeMove::Combo && CurrentMove != EDodgeMove::Landing
+		&& CurrentMove != EDodgeMove::Iaido;
 	const bool bJustJumped = bInAir && GetWorld()->GetTimeSeconds() - LastJumpWorldTime < 0.45;
 	if (IsPerformingMove() && !bJustStartedMove)
 	{
@@ -1120,6 +1216,18 @@ bool ADodgeCharacter::TrySlide(const FVector& Direction)
 	{
 		return false;
 	}
+	// James and Tsuki: every other slide is the back slide (only its slide, measured from the hips).
+	if (PickVariant(SlideVariantSlot, BackslideAnimation))
+	{
+		float Start = 0.f, End = 0.f;
+		if (GetMeasuredLow(BackslideAnimation, Start, End))
+		{
+			MoveAnimationOverride = BackslideAnimation;
+			MoveVariantName = TEXT("BACK SLIDE");
+			MoveClipStart = Start;
+			MoveClipEnd = End;
+		}
+	}
 	StartMove(EDodgeMove::Slide, SlideDuration, Direction);
 	ADodgeGameMode::PlayDodgeSound(this, EDodgeSound::Slide, 0.8f);
 	DodgeFX::Dust(this, GetFeetLocation(), 8, 340.f, 1.f, -Direction);
@@ -1129,7 +1237,14 @@ bool ADodgeCharacter::TrySlide(const FVector& Direction)
 
 bool ADodgeCharacter::IsDodging() const
 {
-	return IsPerformingMove() || GetCharacterMovement()->IsFalling();
+	// Kaede rooted in her stance is not dodging (a blade she lets pass is a sidestep at best); Tsuki is for a moment after
+	// her rewind step (FOX STEP).
+	if (CurrentMove == EDodgeMove::Iaido)
+	{
+		return false;
+	}
+	return IsPerformingMove() || GetCharacterMovement()->IsFalling()
+		|| (Hero == EDodgeHero::Tsuki && GetSecondsSinceRewind() <= DodgeHero::FoxStepSeconds);
 }
 
 void ADodgeCharacter::UpdateLean(float DeltaSeconds)
@@ -1328,7 +1443,7 @@ void ADodgeCharacter::StartMove(EDodgeMove Move, float Duration, const FVector& 
 	}
 	if (Move == EDodgeMove::BackFlip || Move == EDodgeMove::Corkscrew || Move == EDodgeMove::Cartwheel
 		|| Move == EDodgeMove::Escape || Move == EDodgeMove::Stagger || Move == EDodgeMove::Combo
-		|| Move == EDodgeMove::Slip || Move == EDodgeMove::Landing || Move == EDodgeMove::Stand)
+		|| Move == EDodgeMove::Slip || Move == EDodgeMove::Landing || Move == EDodgeMove::Stand || Move == EDodgeMove::Iaido)
 	{
 		Movement->bOrientRotationToMovement = false;
 	}
@@ -1375,6 +1490,12 @@ void ADodgeCharacter::StartMove(EDodgeMove Move, float Duration, const FVector& 
 			|| (Move == EDodgeMove::Corkscrew && !bGroundSomersault) || (Move == EDodgeMove::Combo && !bComboGrounded)
 			|| (Move == EDodgeMove::Stand && CurrentStand == EDodgeStand::Hop);
 		const FClipFlight* Flight = bAirborneMove ? FindClipFlight(MoveAnimation) : nullptr;
+		// The acrobatics added on 25 Dec 2026 are not in the table: their flight is measured from their feet.
+		FClipFlight Measured{ nullptr, 0.f, 0.f };
+		if (bAirborneMove && !Flight && GetMeasuredFlight(MoveAnimation, Measured.TakeOff, Measured.TouchDown))
+		{
+			Flight = &Measured;
+		}
 		if (Flight)
 		{
 			// In step with the leap: from the push off the floor (or, in the air, from the take-off itself) to the
@@ -1387,6 +1508,12 @@ void ADodgeCharacter::StartMove(EDodgeMove Move, float Duration, const FVector& 
 			AirClipRate = Rate;
 			MoveDuration = Air + 0.4f; // The landing ends the move; this is only a backstop.
 			BlendIn = bFromFloor ? 0.1f : 0.12f;
+		}
+		else if (MoveClipStart >= 0.f && MoveClipEnd > MoveClipStart)
+		{
+			// Only a window of a longer take (the back slide's slide, after its sprint).
+			StartAt = MoveClipStart;
+			Rate = (MoveClipEnd - MoveClipStart) / MoveDuration;
 		}
 		else if (Move == EDodgeMove::Corkscrew && bGroundSomersault)
 		{
@@ -1591,6 +1718,9 @@ void ADodgeCharacter::UpdateMove(float DeltaSeconds)
 	case EDodgeMove::Stand:
 		UpdateStand(DeltaSeconds);
 		break;
+	case EDodgeMove::Iaido:
+		UpdateIaido(DeltaSeconds);
+		return; // Ends itself when she has resheathed (or by EndMove from a hit).
 	case EDodgeMove::Slip:
 	case EDodgeMove::Landing:
 	{
@@ -1650,7 +1780,25 @@ void ADodgeCharacter::EndMove(float BlendOutSeconds)
 	}
 	CurrentMove = EDodgeMove::None;
 	MoveAnimationOverride = nullptr;
+	MoveVariantName = nullptr;
+	MoveClipStart = -1.f;
+	MoveClipEnd = -1.f;
 	AirClipTouchDown = -1.f;
+	if (Ended == EDodgeMove::Iaido)
+	{
+		// Cut short (a hit) before her draw was scored: the blades she did cut still count.
+		if (IaidoPhase == EIaido::Cut && !bIaidoScored)
+		{
+			bIaidoScored = true;
+			if (ADodgeGameMode* GameMode = GetWorld()->GetAuthGameMode<ADodgeGameMode>())
+			{
+				GameMode->RegisterSteelCut(IaidoCutAt, IaidoPerfectBlades, true);
+				GameMode->RegisterSteelCut(IaidoCutAt, IaidoBlades, false);
+			}
+		}
+		IaidoPhase = EIaido::Ready;
+		SetKatanaInHand(false);
+	}
 	if (Ended == EDodgeMove::Corkscrew && bGroundSomersault)
 	{
 		UCharacterMovementComponent* Move = GetCharacterMovement();
@@ -1850,6 +1998,11 @@ bool ADodgeCharacter::SteerOutOfMove(const FVector& Input)
 	if (!IsPerformingMove())
 	{
 		return true;
+	}
+	if (CurrentMove == EDodgeMove::Iaido)
+	{
+		SteerHeroArt(Input); // She turns in place to it; she never walks out of the stance.
+		return false;
 	}
 	if (Input.IsNearlyZero())
 	{
@@ -2142,6 +2295,7 @@ bool ADodgeCharacter::OutrunsHit(float SpeedBlend, EDodgeMove Move, bool bTaunti
 	case EDodgeMove::Stand:   // Feet planted.
 	case EDodgeMove::Stagger: // Already knocked back.
 	case EDodgeMove::Landing: // A heavy crouch on the spot.
+	case EDodgeMove::Iaido:   // Kaede rooted in her stance (or resheathing).
 		return false;
 	case EDodgeMove::Combo:
 		return !bTaunting; // The taunt stands wide open on purpose.

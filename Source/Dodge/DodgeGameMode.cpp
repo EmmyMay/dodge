@@ -4,6 +4,7 @@
 
 #include "DodgeCharacter.h"
 #include "DodgeFX.h"
+#include "DodgeHero.h"
 #include "DodgeHUD.h"
 #include "DodgeLauncher.h"
 #include "DodgeProfile.h"
@@ -445,7 +446,8 @@ void ADodgeGameMode::ClearLevel()
 	Phase = EDodgePhase::Cleared;
 	bGameOver = true;
 	GameOverRealTime = GetWorld()->GetRealTimeSeconds();
-	Stars = Player ? FMath::Clamp(Player->GetLives(), 1, 3) : 1;
+	// One star per life left of the three a hero would have: Tsuki's two lives cost her the margin, not a star.
+	Stars = Player ? FMath::Clamp(3 - (Player->GetMaxLives() - Player->GetLives()), 1, 3) : 1;
 	ShowBanner(FString::Printf(TEXT("LEVEL %d CLEAR"), GetLevelNumber()), GetLevelName());
 
 	FinishScoring(true);
@@ -654,19 +656,51 @@ void ADodgeGameMode::CollectPower(EDodgePower Power)
 	}
 }
 
-void ADodgeGameMode::RegisterReturnToSender(const FVector& At)
+void ADodgeGameMode::RegisterReturnToSender(const FVector& At, int32 Style)
 {
 	if (bGameOver)
 	{
 		return;
 	}
-	ScoreKeeper->RegisterReturnToSender(At, ReturnToSenderPoints, GoldRemaining > 0.f);
+	if (Style < 0)
+	{
+		const ADodgeCharacter* Player = Cast<ADodgeCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+		Style = static_cast<int32>(Player ? Player->GetHero() : EDodgeHero::James);
+	}
+	ScoreKeeper->RegisterReturnToSender(At, ReturnToSenderPoints, GoldRemaining > 0.f, DodgeHero::Get(DodgeHero::FromIndex(Style)).ReturnTitle);
 	SyncCallouts();
 	PlayDodgeSound(this, EDodgeSound::Style, 0.6f, 1.15f);
 	if (ADodgePlayerController* Controller = Cast<ADodgePlayerController>(UGameplayStatics::GetPlayerController(this, 0)))
 	{
 		Controller->Rumble(0.3f, 0.1f);
 	}
+}
+
+void ADodgeGameMode::RegisterSteelCut(const FVector& At, int32 Blades, bool bPerfect)
+{
+	if (bGameOver || Blades <= 0)
+	{
+		return;
+	}
+	if (bPractice)
+	{
+		// The close-call meter: each blade cut as a pass at 0 cm (a perfect draw), or at the edge of a close call.
+		for (int32 Index = 0; Index < Blades; ++Index)
+		{
+			FDodgePracticePass Pass;
+			Pass.Gap = bPerfect ? 0.f : UDodgeScoreKeeper::PerfectGap + 1.f;
+			AddPracticePass(Pass);
+		}
+	}
+	ScoreKeeper->RegisterSteelCut(At, Blades, bPerfect, GoldRemaining > 0.f);
+	SyncCallouts();
+	PlayDodgeSound(this, EDodgeSound::Style, bPerfect ? 0.7f : 0.5f, bPerfect ? 1.35f : 1.15f);
+	if (ADodgePlayerController* Controller = Cast<ADodgePlayerController>(UGameplayStatics::GetPlayerController(this, 0)))
+	{
+		Controller->AddFocus(AcrobaticFocusRefill * FMath::Min(Blades, 2));
+		Controller->Rumble(bPerfect ? 0.5f : 0.3f, 0.1f);
+	}
+	UE_LOG(LogTemp, Display, TEXT("Dodge: %s: %d blade(s) cut"), bPerfect ? TEXT("PERFECT DRAW") : TEXT("STEEL CUT"), Blades);
 }
 
 bool ADodgeGameMode::ShowcaseKickBack()
@@ -826,6 +860,12 @@ void ADodgeGameMode::RegisterDodge(bool bAcrobatic, float MeasuredGap)
 		{
 			Set(EDodgeKind::Sidestep, Move == EDodgeMove::Stagger ? TEXT("LUCKY ESCAPE") : TEXT("SIDESTEP"));
 		}
+		else if (Move == EDodgeMove::None && Player->GetSecondsSinceRewind() <= DodgeHero::FoxStepSeconds + 0.3f)
+		{
+			// Tsuki stepped back out of its path a moment ago (the weapon is scored a few frames after it passes).
+			Set(EDodgeKind::Acrobatic, TEXT("FOX STEP"));
+			Info.bFoxStep = true;
+		}
 		else
 		{
 			switch (Move)
@@ -886,6 +926,12 @@ void ADodgeGameMode::RegisterDodge(bool bAcrobatic, float MeasuredGap)
 				break;
 			}
 			}
+		}
+
+		// The acrobatics added on 25 Dec 2026 play in place of a move's usual clip: their own names.
+		if (const TCHAR* Variant = Player->GetMoveVariantName(); Variant && (Info.Kind == EDodgeKind::Acrobatic || Info.Kind == EDodgeKind::Ground))
+		{
+			Info.MoveName = Variant;
 		}
 
 		// How close it was: the weapon that has just gone past, measured where its line came nearest the body.
@@ -1062,6 +1108,7 @@ void ADodgeGameMode::FinishScoring(bool bCleared)
 	// The profile learns which level it was (clearing level N opens level N + 1).
 	FDodgeRoundStats RoundStats = ScoreKeeper->GetRoundStats();
 	RoundStats.LevelNumber = GetLevelNumber();
+	RoundStats.Hero = static_cast<int32>(Player ? Player->GetHero() : EDodgeHero::James);
 
 	UDodgeProfileSubsystem* Profiles = GetProfiles();
 	const float PreviousBestTime = Profiles ? Profiles->GetActiveProfile().BestTime : 0.f;
@@ -1078,6 +1125,14 @@ void ADodgeGameMode::FinishScoring(bool bCleared)
 void ADodgeGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	// The score's hero rules (James's flow) follow the hero being played; picked on the select screen before the round.
+	if (const ADodgeCharacter* Hero = Cast<ADodgeCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+	{
+		if (ScoreKeeper->GetHero() != static_cast<int32>(Hero->GetHero()))
+		{
+			ScoreKeeper->SetHero(static_cast<int32>(Hero->GetHero()));
+		}
+	}
 
 	// Profiling mark for bullet time (a dodge moment) ending; its start is marked where it is triggered
 	// (ADodgePlayerController::TriggerDodgeCam), on the exact frame.

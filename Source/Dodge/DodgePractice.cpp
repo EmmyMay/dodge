@@ -320,12 +320,13 @@ int64 ADodgeCharacter::GetPracticeDrillMask() const
 		// The Triangle leaps and the right-stick flicks are all corkscrew moves: the clip tells which.
 		const UAnimSequenceBase* Clip = MoveAnimationOverride.Get();
 		if (!Clip) { return DrillBit(EDrill::ButterflyTwist); }
-		if (Clip == FlipAnimation) { return DrillBit(EDrill::FrontSomersault); }
-		if (Clip == BackFlipAnimation) { return DrillBit(EDrill::BackSomersault); }
+		// The acrobatics added on 25 Dec 2026 stand in for the move they vary, so they count for its drill.
+		if (Clip == FlipAnimation || Clip == FrontFlipKickAnimation) { return DrillBit(EDrill::FrontSomersault); }
+		if (Clip == BackFlipAnimation || Clip == StandBackflipAnimation) { return DrillBit(EDrill::BackSomersault); }
 		if (Clip == SideFlipRightAnimation || Clip == SideFlipLeftAnimation) { return DrillBit(EDrill::SideSomersault); }
 		if (Clip == TwistFlipAnimation) { return DrillBit(EDrill::TwistFlip); }
 		if (Clip == AerialBackFlipAnimation) { return DrillBit(EDrill::StylishFlip); }
-		if (Clip == AerialEvadeAnimation) { return DrillBit(EDrill::AerialEvade); }
+		if (Clip == AerialEvadeAnimation || Clip == CorkscrewEvadeAnimation) { return DrillBit(EDrill::AerialEvade); }
 		return 0;
 	}
 	case EDodgeMove::Stand:

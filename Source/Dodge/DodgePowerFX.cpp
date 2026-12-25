@@ -925,15 +925,17 @@ void ADodgePowerFX::UpdateAura(float DeltaSeconds, float Time)
 	if (bWant != bOverlaySet)
 	{
 		// Only ever put our own overlay on, or take it off: never replace somebody else's.
+		// A hero shown on James's stand-in mesh (her own is not imported yet) wears a tint, which the aura may cover.
 		UMaterialInterface* Current = Visible->GetOverlayMaterial();
-		if (bWant && (Current == nullptr || Current == AuraMaterial))
+		UMaterialInterface* HeroTint = Dodger->GetHeroOverlay();
+		if (bWant && (Current == nullptr || Current == AuraMaterial || (HeroTint && Current == HeroTint)))
 		{
 			Visible->SetOverlayMaterial(AuraMaterial);
 			bOverlaySet = true;
 		}
 		else if (!bWant && Current == AuraMaterial)
 		{
-			Visible->SetOverlayMaterial(nullptr);
+			Visible->SetOverlayMaterial(HeroTint);
 			bOverlaySet = false;
 		}
 		else if (!bWant)

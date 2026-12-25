@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "DodgeSurface.h"
+#include "DodgeHero.h"
 #include "DodgeCharacter.generated.h"
 
 class UAnimSequenceBase;
@@ -12,7 +13,11 @@ class USpringArmComponent;
 class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UDodgeHeadbandTails;
+class UIKRetargeter;
+class UMaterialInterface;
+class ADodgeProjectile;
 enum class EDodgeSound : uint8;
+enum class EDodgeProjectileType : uint8;
 struct FDodgeCameraStyleInfo;
 
 /** The acrobatic moves the player can be in the middle of. */
@@ -31,7 +36,8 @@ enum class EDodgeMove : uint8
 	Combo,     // A move done by pressing two buttons together (see EDodgeCombo).
 	Slip,      // A light boxer's slip on the spot: the head goes off-line to one side, or the body sways back (Retreat).
 	Landing,   // A hard landing from a big aerial: a heavy crouch on the floor; any move (or, soon after, the stick) gets out.
-	Stand      // A standing dodge (hold L2): the feet stay planted while the body slips, leans, ducks or glides (EDodgeStand).
+	Stand,     // A standing dodge (hold L2): the feet stay planted while the body slips, leans, ducks or glides (EDodgeStand).
+	Iaido      // Kaede's art (hold R3 / R): rooted in her stance, then the draw that cuts the steel in front of her.
 };
 
 /**
@@ -232,7 +238,7 @@ public:
 	{
 		return IsInGroundMove() || CurrentMove == EDodgeMove::Cartwheel || CurrentMove == EDodgeMove::Stagger
 			|| CurrentMove == EDodgeMove::Combo || CurrentMove == EDodgeMove::Slip || CurrentMove == EDodgeMove::Landing
-			|| CurrentMove == EDodgeMove::Stand;
+			|| CurrentMove == EDodgeMove::Stand || CurrentMove == EDodgeMove::Iaido;
 	}
 	/** Mid-move or in the air: a close call now counts as an acrobatic dodge. */
 	bool IsDodging() const;
@@ -365,6 +371,57 @@ public:
 	bool PlayVictoryPose();
 	/** The bow to the ninjas (at the level's start, under the "LEVEL N" banner): he turns to one and bows. */
 	bool PlayBow();
+
+	// ---- Heroes (character select, 25 Dec 2026; DodgeCharacterHero.cpp, DodgeHero.h) ----
+	EDodgeHero GetHero() const { return Hero; }
+	/**
+	 * Becomes this hero: her mesh and retargeter (James's mesh tinted in her colour while hers is not imported yet), her
+	 * lives, her run, her props. Done by itself from the session's pick while waiting to start or in practice.
+	 */
+	void ApplyHero(EDodgeHero NewHero);
+	/** The retargeter for the hero's mesh (UDodgeRetargetAnimInstance asks), or null before ApplyHero. */
+	UIKRetargeter* GetHeroRetargeter() const;
+	/** The stand-in's tint (an overlay on James's mesh), or null when the hero wears her own mesh. */
+	UMaterialInterface* GetHeroOverlay() const;
+	/** Her own mesh is missing: James's is shown, tinted. */
+	bool IsHeroStandIn() const { return bHeroStandIn; }
+	/** The select screen: he turns slowly on the spot so the hero can be seen from every side (and back when it ends). */
+	void SetPreviewTurn(bool bOn);
+	/** Kaede and Tsuki have an art on R3 (R on the keyboard); James has none (R3 is his taunt). */
+	bool HasHeroArt() const { return Hero != EDodgeHero::James; }
+	/** The art button is held this frame (Kaede: her stance, released to cut). Lapses unless called again next frame. */
+	void HoldHeroArt();
+	/** The art button was pressed this frame (Tsuki: the rewind step). */
+	void PressHeroArt();
+	/** The stick while the art roots her (Kaede turns in place to face it). */
+	void SteerHeroArt(const FVector& Input);
+	/** 0 when the art can be used, 1 just after: for the HUD's prompt. */
+	float GetHeroArtCooldown01() const;
+	/** In Kaede's stance, ready to draw (the HUD's prompt says release). */
+	bool IsIaidoReady() const;
+	/** Kaede's draw has cut and she is resheathing: rooted and open. */
+	bool IsIaidoRecovering() const;
+	/** Kaede: into the stance (false if she cannot: in the air, mid-move, dead). Release with ReleaseIaido. */
+	bool TryIaidoReady();
+	/** Kaede: the draw. Cuts what is in the arc now, and what enters it in the next DodgeHero::IaidoEdgeSeconds. */
+	void ReleaseIaido();
+	/** Tsuki: snaps back to where she was DodgeHero::RewindSeconds ago. False on cooldown, staggered or dead. */
+	bool TryRewind();
+	/** Where the rewind step would put her feet now (bValid false if there is no such point yet). For the autopilot. */
+	FVector GetRewindTarget(bool& bValid) const;
+	/** Game seconds since her last rewind step (a large number if none). */
+	float GetSecondsSinceRewind() const;
+	/** The name of the acrobatic that is standing in for the current move's usual clip (RUNNING FLIP...), or null. */
+	const TCHAR* GetMoveVariantName() const { return CurrentMove != EDodgeMove::None ? MoveVariantName : nullptr; }
+	/**
+	 * Kaede's rule, pure so the self-test can check it: whether a weapon at Weapon (radius Radius, of Type, still
+	 * incoming) is in the arc of a draw by a body at Body facing Forward. Fuma shuriken are too big to cut.
+	 */
+	static bool IaidoCanCut(const FVector& Body, const FVector& Forward, const FVector& Weapon, float Radius, EDodgeProjectileType Type);
+	/** Seconds until a weapon at Weapon moving at Velocity reaches a body at Body (a large number if it is not closing). */
+	static float SecondsToBody(const FVector& Body, const FVector& Weapon, const FVector& Velocity, float Radius);
+	/** Checks the heroes' rules; logs "DodgeHero: selftest ..." lines. True if all pass. */
+	static bool RunHeroSelfTest();
 
 protected:
 	virtual void BeginPlay() override;
@@ -934,6 +991,103 @@ private:
 	float VictoryFromYaw = 0.f;
 	float VictoryFromArm = 0.f;
 	float VictoryToYaw = 0.f;
+
+	// ---- Heroes (DodgeCharacterHero.cpp) ----
+	EDodgeHero Hero = EDodgeHero::James;
+	bool bHeroApplied = false;
+	bool bHeroStandIn = false;
+	UPROPERTY(Transient)
+	TObjectPtr<UIKRetargeter> HeroRetargeter;
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> HeroTint;
+	/** Kaede's katana and its saya (/Game/Dodge/HeroProps), made when she is first played; hidden for the others. */
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> Katana;
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> Saya;
+	bool bKatanaInHand = false;
+	void UpdateProps();
+	void SetKatanaInHand(bool bInHand);
+	/** Each frame: the session's pick (re)applied when it changed, the select screen's turn, the arts, the rewind trail. */
+	void TickHero(float DeltaSeconds);
+	bool bPreviewTurn = false;
+	/** Eased 0..1: the title camera's move in to the hero on the select page. */
+	float PreviewCamBlend = 0.f;
+	float PreviewBaseYaw = 0.f;
+
+	// The acrobatics added on 25 Dec 2026 (Mixamo, on the mannequin): variants of the moves, and James's kicks.
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequenceBase> CorkscrewEvadeAnimation;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequenceBase> RunFlipAnimation;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequenceBase> FrontFlipKickAnimation;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequenceBase> StandBackflipAnimation;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequenceBase> BackslideAnimation;
+	/** Kick-back's kicks after the crescent, in turn: martelo, chapa, queshada. */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UAnimSequenceBase>> KickAnimations;
+	/** Kaede's sword: the hand to the hilt (the stance), the draw, the cut out (iaido), the cut in (her kick-back). */
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequenceBase> KaedeDrawAnimation;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequenceBase> KaedeSheatheAnimation;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequenceBase> KaedeCutOutAnimation;
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimSequenceBase> KaedeCutInAnimation;
+	void LoadHeroClips();
+	/** Every other time, for James and Tsuki, a move plays its new variant instead (Slot: which move). */
+	bool PickVariant(int32 Slot, UAnimSequenceBase* Clip);
+	uint32 VariantToggles = 0;
+	int32 KickTurn = 0;
+	const TCHAR* MoveVariantName = nullptr;
+	/** A window of the move's clip to play instead of all of it (clip seconds; Start < 0: the whole clip). */
+	float MoveClipStart = -1.f;
+	float MoveClipEnd = -1.f;
+	/** Kick-back's quick kick plays only its kick (a window of a longer clip): it is stopped when the kick is done. */
+	bool bKickClipWindowed = false;
+	/** Airborne clips that are not in the hand-made table: their take-off and touchdown measured from the feet. */
+	static bool GetMeasuredFlight(const UAnimSequenceBase* Clip, float& OutTakeOff, float& OutTouchDown);
+	/** A longer take's kick (the highest foot up), and its low part (the hips down: a slide), in clip seconds. */
+	static bool GetMeasuredKick(const UAnimSequenceBase* Clip, float& OutStart, float& OutEnd);
+	static bool GetMeasuredLow(const UAnimSequenceBase* Clip, float& OutStart, float& OutEnd);
+	/** Kick-back for Kaede and Tsuki (James keeps his kicks in UseKickBack). */
+	void UseHeroKickBack(const FVector& WeaponLocation);
+
+	// Kaede's iaido.
+	enum class EIaido : uint8 { Ready, Cut, Sheathe };
+	EIaido IaidoPhase = EIaido::Ready;
+	float IaidoPhaseTime = 0.f;
+	uint64 HeroArtHeldFrame = 0;
+	uint64 HeroSteerFrame = 0;
+	FVector HeroSteer = FVector::ZeroVector;
+	float KaedeFlipCooldownRemaining = 0.f;
+	/** The blades this draw has cut and how many were perfect (scored together at the end of the edge). */
+	int32 IaidoBlades = 0;
+	int32 IaidoPerfectBlades = 0;
+	FVector IaidoCutAt = FVector::ZeroVector;
+	bool bIaidoScored = false;
+	void UpdateIaido(float DeltaSeconds);
+	/** Cuts every blade in the arc now; TimeSinceRelease says how late it is for the perfect draw. */
+	void IaidoSweep(float TimeSinceRelease);
+	/** Kaede's air flips, flicks and leaping somersaults share a cooldown. True if she may flip now (and starts it). */
+	bool UseKaedeFlip();
+
+	// Tsuki's rewind step.
+	struct FRewindSample
+	{
+		double Time = 0.0;
+		FVector Feet = FVector::ZeroVector;
+		float Yaw = 0.f;
+	};
+	TArray<FRewindSample> RewindTrail;
+	double LastRewindTime = -100.0;
+	float RewindCooldownRemaining = 0.f;
+	/** The oldest sample at most RewindSeconds old, from Trail at Now: its index, or INDEX_NONE. Pure, for the self-test. */
+	static int32 PickRewindSample(const TArray<FRewindSample>& Trail, double Now);
 
 	int32 Lives = 3;
 	bool bDead = false;

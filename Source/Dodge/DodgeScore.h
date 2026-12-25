@@ -120,6 +120,16 @@ struct FDodgeRoundStats
 	UPROPERTY() FString Grade;
 	/** Which level was played (ADodgeGameMode::GetLevelNumber), set by the game mode before the profile sees the round. */
 	UPROPERTY() int32 LevelNumber = 1;
+	/** Who played it (EDodgeHero), set by the game mode like LevelNumber: the leaderboard tags the entry with it. */
+	UPROPERTY() int32 Hero = 0;
+	/** Kaede (25 Dec 2026): blades cut by her iaido (STEEL CUT), and the perfect draws among them (PERFECT DRAW). */
+	UPROPERTY() int32 SteelCuts = 0;
+	UPROPERTY() int32 PerfectDraws = 0;
+	/** Tsuki: rewind steps taken, and weapons that passed just after one (FOX STEP, counted in AcrobaticDodges too). */
+	UPROPERTY() int32 Rewinds = 0;
+	UPROPERTY() int32 FoxSteps = 0;
+	/** James: dodges whose move was unlike the two before it (FLOW, an extra link of chain). */
+	UPROPERTY() int32 FlowLinks = 0;
 };
 
 /**
@@ -194,9 +204,22 @@ public:
 		bool bStandGlide = false;
 		/** The Ice Skates were on (level 2): a bonus on top, ON ICE, or CARVE for a ground move or the glide. */
 		bool bSkating = false;
+		/** Tsuki: it passed just after a rewind step (FOX STEP, MoveName says so); counted in Stats.FoxSteps. */
+		bool bFoxStep = false;
 	};
 	void RegisterDodge(const FDodgeInfo& Info);
-	void RegisterReturnToSender(const FVector& At, int32 BasePoints, bool bGold);
+	/** Title: the hero's own callout ("RETURN TO SENDER" for James, "RETURN CUT", "FOXFIRE"). */
+	void RegisterReturnToSender(const FVector& At, int32 BasePoints, bool bGold, const TCHAR* Title = TEXT("RETURN TO SENDER"));
+	/**
+	 * Kaede's iaido cut Blades weapons at At (STEEL CUT; PERFECT DRAW when released in the last moment). Each blade is a
+	 * dodge (one link, two when perfect) worth SteelCutPoints, doubled when perfect, times the multiplier and Gold.
+	 */
+	void RegisterSteelCut(const FVector& At, int32 Blades, bool bPerfect, bool bGold);
+	/** The hero being played (EDodgeHero): James's flow rules (a slower fade, varied moves) apply only to him. */
+	void SetHero(int32 InHero) { Hero = InHero; Stats.Hero = InHero; }
+	int32 GetHero() const { return Hero; }
+	/** Tsuki took a rewind step (counted in the stats; it scores nothing by itself). */
+	void NoteRewind() { if (!Stats.bFinished) { ++Stats.Rewinds; } }
 	/** Shadow Clone: a weapon burst one of James's smoky doubles at At ("DECOY", DecoyPoints; loud the first time in a round). */
 	void RegisterDecoy(const FVector& At, bool bGold);
 	/** Thunder Clap: the shockwave shattered Shattered weapons round At ("THUNDER CLAP", ThunderPointsPerWeapon each). */
@@ -263,6 +286,12 @@ public:
 	static constexpr int32 DecoyPoints = 50;
 	/** Each weapon a thunder clap shatters (with the chain multiplier). */
 	static constexpr int32 ThunderPointsPerWeapon = 60;
+	// ---- Heroes (25 Dec 2026, Docs/Scoring.md "Heroes") ----
+	/** Kaede: each blade her draw cuts (x2 for a perfect draw), with the multiplier. No multi-dodge bonus on top. */
+	static constexpr int32 SteelCutPoints = 80;
+	/** James: his chain window is this much longer, and a dodge in a move unlike his last two adds FlowLinks more. */
+	static constexpr float FlowWindowScale = 1.3f;
+	static constexpr int32 FlowExtraLinks = 1;
 
 private:
 	FDodgeScoreEvent& AddEvent(EDodgeScoreEventKind Kind, const FString& Title, const FString& Detail, int32 Points,
@@ -282,6 +311,9 @@ private:
 	int32 DodgesInBurst = 0;
 	/** Style bonuses in a row (any other dodge, a miss of the bonus, a hit or a lapsed chain ends it). */
 	int32 StandStreak = 0;
+	/** EDodgeHero; and James's last two scored moves (FLOW wants one unlike both). */
+	int32 Hero = 0;
+	FString RecentMoves[2];
 	FVector LastDodgeLocation = FVector::ZeroVector;
 	FDodgeRoundStats Stats;
 	TArray<FDodgeScoreEvent> Events;

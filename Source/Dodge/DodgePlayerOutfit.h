@@ -31,6 +31,8 @@ public:
 
 	/** Puts the tails back at rest under the knot (also done by itself after a teleport). */
 	void ResetTails() { bNeedReset = true; }
+	/** James's tails only: hidden while another hero (character select) is shown. */
+	void SetSuppressed(bool bOn) { bSuppressed = bOn; bNeedReset = true; }
 
 	/** Points per tail and their spacing (cm): the tails are (Points - 1) * Spacing long. */
 	static constexpr int32 Points = 10;
@@ -68,6 +70,7 @@ private:
 	TArray<FCollider> Colliders;
 	bool bReady = false;
 	bool bDisabled = false;
+	bool bSuppressed = false;
 	bool bNeedReset = true;
 	bool bMeshCreated = false;
 	FVector LastRoot = FVector::ZeroVector;

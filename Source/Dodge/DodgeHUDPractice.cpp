@@ -7,6 +7,7 @@
 
 #include "DodgeCharacter.h"
 #include "DodgeGameMode.h"
+#include "DodgeHero.h"
 #include "DodgePickup.h"
 #include "DodgePlayerController.h"
 #include "DodgePractice.h"
@@ -26,7 +27,7 @@ namespace
 	constexpr float TopLine = 34.f;
 
 	// ---- The setup page's rows ----
-	enum class EPracticeRow : uint8 { Level, Throwing, Shuriken, Kunai, Skimmer, Fuma, Rate, Ninjas, Icicles, Powers, DropRate, Speed, NoDamage, Focus, Meter, Start };
+	enum class EPracticeRow : uint8 { Level, Hero, Throwing, Shuriken, Kunai, Skimmer, Fuma, Rate, Ninjas, Icicles, Powers, DropRate, Speed, NoDamage, Focus, Meter, Start };
 	enum class EPracticeKind : uint8 { Choice, Toggle, Action };
 	struct FPracticeRowInfo
 	{
@@ -36,7 +37,8 @@ namespace
 		const TCHAR* Label;
 	};
 	const FPracticeRowInfo PracticeRows[] = {
-		{ EPracticeRow::Level, EPracticeKind::Choice, TEXT("LEVEL"), TEXT("PRACTISE ON") },
+		{ EPracticeRow::Level, EPracticeKind::Choice, TEXT("LEVEL & HERO"), TEXT("PRACTISE ON") },
+		{ EPracticeRow::Hero, EPracticeKind::Choice, TEXT(""), TEXT("PLAY AS") },
 		{ EPracticeRow::Throwing, EPracticeKind::Toggle, TEXT("THREATS"), TEXT("THROWING") },
 		{ EPracticeRow::Shuriken, EPracticeKind::Toggle, TEXT(""), TEXT("SHURIKEN") },
 		{ EPracticeRow::Kunai, EPracticeKind::Toggle, TEXT(""), TEXT("KUNAI") },
@@ -115,6 +117,7 @@ namespace
 		switch (Row)
 		{
 		case EPracticeRow::Level: OutIndex = FMath::Clamp(Options.Level, 1, ADodgeGameMode::LevelCount) - 1; OutCount = ADodgeGameMode::LevelCount; break;
+		case EPracticeRow::Hero: OutIndex = FMath::Clamp(Options.Hero, 0, DodgeHero::Count - 1); OutCount = DodgeHero::Count; break;
 		case EPracticeRow::Rate: OutIndex = Options.Rate; OutCount = FDodgePracticeOptions::RateCount; break;
 		case EPracticeRow::Ninjas: OutIndex = Options.Ninjas; OutCount = FDodgePracticeOptions::NinjaChoiceCount; break;
 		case EPracticeRow::Speed: OutIndex = Options.Speed; OutCount = FDodgePracticeOptions::SpeedCount; break;
@@ -132,6 +135,11 @@ namespace
 		{
 			const int32 Level = FMath::Clamp(Options.Level, 1, ADodgeGameMode::LevelCount);
 			return FString::Printf(TEXT("%d  \u00B7  %s"), Level, *ADodgeGameMode::GetLevelTitle(Level));
+		}
+		case EPracticeRow::Hero:
+		{
+			const FDodgeHeroInfo& Info = DodgeHero::Get(DodgeHero::FromIndex(Options.Hero));
+			return FString::Printf(TEXT("%s  \u00B7  %s"), Info.Name, Info.Title);
 		}
 		case EPracticeRow::Rate: return FDodgePracticeOptions::GetRateName(Options.Rate);
 		case EPracticeRow::Ninjas:
@@ -194,6 +202,7 @@ namespace
 			}
 		case EPracticeRow::Speed: return TEXT("Slow the whole game down, James too, to learn the timing. Back to 100% to test it.");
 		case EPracticeRow::NoDamage: return TEXT("A hit only makes you flinch: no life lost, no stagger, the move goes on. With damage on, practice still never ends: lose every life and the hearts fill again.");
+		case EPracticeRow::Hero: return DodgeHero::Get(DodgeHero::FromIndex(Options.Hero)).Strength;
 		case EPracticeRow::Focus: return TEXT("The Focus meter never drains: hold Focus as long as you like.");
 		case EPracticeRow::Meter: return TEXT("Top right in play: how near each blade passed, in centimetres, with your last few.");
 		case EPracticeRow::Start:
@@ -464,6 +473,23 @@ void ADodgeHUD::ChangePracticeOption(int32 RowIndex, int32 Delta, bool bWrap)
 		bChanged = Options.Level != Was;
 		break;
 	}
+	case EPracticeRow::Hero:
+	{
+		const int32 Was = FMath::Clamp(Options.Hero, 0, DodgeHero::Count - 1);
+		Options.Hero = Step(Was, DodgeHero::Count);
+		bChanged = Options.Hero != Was;
+		if (bChanged)
+		{
+			// Practice never remembers the pick; the hero changes on the spot.
+			const EDodgeHero Hero = DodgeHero::FromIndex(Options.Hero);
+			DodgeHero::SetSession(this, Hero, false);
+			if (ADodgeCharacter* Player = Cast<ADodgeCharacter>(GetOwningPawn()))
+			{
+				Player->ApplyHero(Hero);
+			}
+		}
+		break;
+	}
 	case EPracticeRow::Rate: { const int32 Was = Options.Rate; Options.Rate = Step(Options.Rate, FDodgePracticeOptions::RateCount); bChanged = Was != Options.Rate; break; }
 	case EPracticeRow::Ninjas: { const int32 Was = Options.Ninjas; Options.Ninjas = Step(Options.Ninjas, FDodgePracticeOptions::NinjaChoiceCount); bChanged = Was != Options.Ninjas; break; }
 	case EPracticeRow::Speed: { const int32 Was = Options.Speed; Options.Speed = Step(Options.Speed, FDodgePracticeOptions::SpeedCount); bChanged = Was != Options.Speed; break; }
@@ -707,10 +733,10 @@ void ADodgeHUD::DrawPracticeSetup(FDodgeCanvas& C, const ADodgeGameMode* GameMod
 	DrawHeading(C, TEXT("NOTHING HERE COUNTS"), TEXT("PRACTICE"), X, 70.f * S, Appear);
 
 	const float ListW = 800.f * S;
-	// 16 rows in four sections (the power-ups' added on 25 Dec 2026): a little tighter than the settings page, so START
-	// stays clear of the prompts at the foot.
-	const float RowH = 37.f * S;
-	const float SectionH = 32.f * S;
+	// 17 rows in four sections (the power-ups' and the hero's added on 25 Dec 2026): a little tighter than the settings
+	// page, so START stays clear of the prompts at the foot.
+	const float RowH = 35.f * S;
+	const float SectionH = 29.f * S;
 	const float ValueRight = X + ListW - 20.f * S;
 	const float ValueMid = X + ListW - 190.f * S;
 	const float ChevronOffset = 158.f * S;

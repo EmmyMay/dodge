@@ -30,6 +30,8 @@ enum class EDodgeScreen : uint8
 	PracticePause,  // Practice's own pause menu.
 	PracticePowers, // Any power-up, on demand.
 	PracticeDrills, // Every move and combo, ticked off as it is done in practice.
+	// Heroes (25 Dec 2026, DodgeHUDHeroes.cpp).
+	HeroSelect,     // PLAY opens it: James, Kaede or Tsuki, the hero turning live behind the card.
 };
 
 /** One frame of menu input, gathered by the player controller from the keyboard and the gamepad. */
@@ -100,6 +102,8 @@ public:
 	FString ShowcaseMouseTest();
 	/** On the practice setup page: hovers and clicks THROW RATE's right half, then the FUMA toggle twice. Says what happened. */
 	FString ShowcasePracticeMouseTest();
+	/** On the hero select page: hovers Kaede's tab (the preview changes to her), then Tsuki's. Says what happened. */
+	FString ShowcaseHeroMouseTest();
 	/** The button prompts to draw: the player's setting, or the device last touched. */
 	bool UsePadPrompts() const;
 
@@ -222,6 +226,24 @@ private:
 	/** The last refusal on the GIVE POWER-UP page was the last DROPS tag (not a power-up that can't be given). */
 	bool bPracticeRefusedDrop = false;
 
+	// ---- Heroes (DodgeHUDHeroes.cpp) ----
+	void DrawHeroSelect(FDodgeCanvas& C, const ADodgeGameMode* GameMode, bool bGamepad);
+	void HandleHeroSelectInput(const FDodgeMenuInput& Input);
+	/** Highlights hero Index and shows them live behind the page (not remembered until confirmed). */
+	void PreviewHero(int32 Index);
+	/** The hero under the cursor is picked (remembered in the profile) and the round starts. */
+	void ConfirmHero();
+	/** The hero art's prompt and cooldown under the Focus bar, in play. */
+	void DrawHeroArtPrompt(FDodgeCanvas& C, const ADodgeCharacter* Player, float X, float Y);
+	/** The START button's mouse hit on the hero page (the tabs are 0 to 2). */
+	static constexpr int32 HeroConfirmHit = 3;
+	int32 HeroSelectIndex = 0;
+	/** The session's hero when the page opened: back restores it. */
+	int32 HeroSelectOpenHero = 0;
+	double HeroChangeTime = -100.0;
+
+	/** The title's PLAY, after the hero is picked: the chosen level, straight into the round. */
+	void StartFromTitle();
 	void ActivateTitleItem(int32 Index);
 	void ActivatePauseItem(int32 Index);
 	void ActivateResultsItem(int32 Index);

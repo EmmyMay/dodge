@@ -3,6 +3,7 @@
 #include "DodgePickup.h"
 #include "DodgeCharacter.h"
 #include "DodgePractice.h"
+#include "DodgeHero.h"
 #include "Containers/Ticker.h"
 #include "HAL/FileManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -662,6 +663,13 @@ void UDodgeProfileSubsystem::Load()
 		UE_LOG(LogDodgeProfile, Display, TEXT("DodgeProfile: upgraded a version %d save to %d (practice drills start empty)"), Loaded->Version,
 			UDodgeSaveGame::CurrentVersion);
 	}
+	// Version 3 (25 Dec 2026) only added FDodgePlayerProfile::LastHero and FDodgeLeaderboardEntry::Hero: missing from an
+	// older save, they load as 0, James, who played every round before there was a choice.
+	if (Loaded->Version < 3)
+	{
+		UE_LOG(LogDodgeProfile, Display, TEXT("DodgeProfile: upgraded a version %d save to %d (every round so far was James's)"), Loaded->Version,
+			UDodgeSaveGame::CurrentVersion);
+	}
 	Loaded->Version = UDodgeSaveGame::CurrentVersion;
 	Sanitize(Loaded);
 	Data = Loaded;
@@ -700,6 +708,7 @@ void UDodgeProfileSubsystem::Sanitize(UDodgeSaveGame* Save) const
 		NonNegative(Profile.BestStars);
 		NonNegative(Profile.HighestLevelCleared);
 		Profile.PracticeDrillsMask &= DodgePractice::AllDrillsMask;
+		Profile.LastHero = static_cast<uint8>(DodgeHero::FromIndex(Profile.LastHero));
 		Profile.BestMultiplier = FMath::Clamp(Profile.BestMultiplier, 1, UDodgeScoreKeeper::MaxMultiplier);
 		Profile.BestTime = FMath::IsFinite(Profile.BestTime) ? FMath::Max(0.f, Profile.BestTime) : 0.f;
 		Profile.PlayTimeSeconds = FMath::IsFinite(Profile.PlayTimeSeconds) ? FMath::Max(0.0, Profile.PlayTimeSeconds) : 0.0;
@@ -722,6 +731,7 @@ void UDodgeProfileSubsystem::Sanitize(UDodgeSaveGame* Save) const
 	{
 		Entry.Name = CleanName(Entry.Name);
 		Entry.PlayerLevel = FMath::Clamp(Entry.PlayerLevel, 1, MaxLevel);
+		Entry.Hero = static_cast<uint8>(DodgeHero::FromIndex(Entry.Hero));
 	}
 }
 
@@ -798,6 +808,7 @@ bool UDodgeProfileSubsystem::CreateProfile(const FString& Name)
 		return false;
 	}
 	Data->ActiveProfile = Data->Profiles.Add(MakeProfile(Name));
+	DodgeHero::ForgetSession(); // The new profile's own pick (James).
 	UE_LOG(LogDodgeProfile, Display, TEXT("DodgeProfile: created \"%s\""), *GetActiveProfile().Name);
 	Save();
 	return true;
@@ -810,6 +821,7 @@ bool UDodgeProfileSubsystem::SelectProfile(int32 Index)
 		return false;
 	}
 	Data->ActiveProfile = Index;
+	DodgeHero::ForgetSession(); // This profile's last pick is the session's again.
 	Save();
 	return true;
 }
@@ -843,6 +855,7 @@ bool UDodgeProfileSubsystem::DeleteProfile(int32 Index)
 			--Data->ActiveProfile;
 		}
 		Data->ActiveProfile = FMath::Clamp(Data->ActiveProfile, 0, Data->Profiles.Num() - 1);
+		DodgeHero::ForgetSession();
 	}
 	Save();
 	return true;
@@ -972,6 +985,7 @@ const FDodgeRoundRewards& UDodgeProfileSubsystem::ApplyRound(const FDodgeRoundSt
 		Entry.bCleared = Stats.bCleared;
 		Entry.Stars = Stats.Stars;
 		Entry.BestChain = Stats.BestChain;
+		Entry.Hero = static_cast<uint8>(DodgeHero::FromIndex(Stats.Hero));
 		int32 Place = 0;
 		while (Place < Data->Leaderboard.Num() && Data->Leaderboard[Place].Score >= Entry.Score)
 		{
@@ -1038,6 +1052,21 @@ bool UDodgeProfileSubsystem::MarkPracticeDrills(int64 Bits)
 	Profile.PracticeDrillsMask |= New;
 	Save(true); // Off the game thread: a drill ticks off mid-move.
 	return true;
+}
+
+void UDodgeProfileSubsystem::SetLastHero(int32 Hero)
+{
+	if (!Data)
+	{
+		return;
+	}
+	FDodgePlayerProfile& Profile = GetActiveProfileMutable();
+	const uint8 Clean = static_cast<uint8>(DodgeHero::FromIndex(Hero));
+	if (Profile.LastHero != Clean)
+	{
+		Profile.LastHero = Clean;
+		Save(true);
+	}
 }
 
 // ---- Self test (-DodgeProfileSelfTest) --------------------------------------------------------
@@ -1176,11 +1205,60 @@ bool UDodgeProfileSubsystem::RunSelfTest()
 		Data = nullptr;
 		Load();
 		Check(bWritten && Data && Data->Version == UDodgeSaveGame::CurrentVersion && GetActiveProfile().TotalXP == Before.TotalXP
-			&& GetActiveProfile().PracticeDrillsMask == 0 && GetProfiles().Num() == CountBefore, TEXT("a version 1 save loads as version 2, no drills done"));
+			&& GetActiveProfile().PracticeDrillsMask == 0 && GetProfiles().Num() == CountBefore, TEXT("a version 1 save loads as the current version, no drills done"));
 		MarkPracticeDrills(Before.PracticeDrillsMask); // Saves (main and backup) for the tests below.
 	}
 
+	// 4c. Heroes (25 Dec 2026): the last pick and each entry's hero are saved; a version 2 save loads them as James.
+	{
+		FDodgeRoundStats Kaede = Great;
+		Kaede.FinalScore = 170000;
+		Kaede.Hero = static_cast<int32>(EDodgeHero::Kaede);
+		const FDodgeRoundRewards& Placed = ApplyRound(Kaede);
+		const bool bPlaced = Placed.LeaderboardRank == 1 && GetLeaderboard()[0].Hero == static_cast<uint8>(EDodgeHero::Kaede)
+			&& GetLeaderboard().Last().Hero == static_cast<uint8>(EDodgeHero::James);
+		SetLastHero(static_cast<int32>(EDodgeHero::Tsuki));
+		SetLastHero(99); // Out of range: James.
+		const bool bClamped = GetActiveProfile().LastHero == 0;
+		SetLastHero(static_cast<int32>(EDodgeHero::Tsuki));
+		FlushPendingSaves();
+		Data = nullptr;
+		Load();
+		Check(bPlaced && bClamped && GetActiveProfile().LastHero == static_cast<uint8>(EDodgeHero::Tsuki)
+			&& GetLeaderboard()[0].Hero == static_cast<uint8>(EDodgeHero::Kaede), TEXT("heroes: last pick and leaderboard tags saved and reloaded"));
+
+		UDodgeSaveGame* Old = Cast<UDodgeSaveGame>(UGameplayStatics::CreateSaveGameObject(UDodgeSaveGame::StaticClass()));
+		Old->Version = 2;
+		Old->Profiles = Data->Profiles;
+		Old->ActiveProfile = Data->ActiveProfile;
+		Old->Leaderboard = Data->Leaderboard;
+		for (FDodgePlayerProfile& Profile : Old->Profiles)
+		{
+			Profile.LastHero = 0; // A version 2 save has no such property: the loader leaves it at its default.
+		}
+		for (FDodgeLeaderboardEntry& Entry : Old->Leaderboard)
+		{
+			Entry.Hero = 0;
+		}
+		FlushPendingSaves();
+		const bool bWritten = WriteSaveSlot(Old, SlotName);
+		Data = nullptr;
+		Load();
+		Check(bWritten && Data && Data->Version == UDodgeSaveGame::CurrentVersion && GetActiveProfile().LastHero == 0
+			&& GetLeaderboard().Num() == Old->Leaderboard.Num() && GetLeaderboard()[0].Hero == 0 && GetActiveProfile().TotalXP > 0,
+			TEXT("heroes: a version 2 save loads, every entry and pick James"));
+		EDodgeHero Parsed = EDodgeHero::James;
+		Check(DodgeHero::Parse(TEXT("kaede"), Parsed) && Parsed == EDodgeHero::Kaede && DodgeHero::Parse(TEXT(" TSUKI "), Parsed)
+			&& Parsed == EDodgeHero::Tsuki && !DodgeHero::Parse(TEXT("ninja"), Parsed) && DodgeHero::Get(EDodgeHero::Tsuki).MaxLives == 2
+			&& DodgeHero::Get(EDodgeHero::Kaede).RunScale < 1.f && DodgeHero::FromIndex(7) == EDodgeHero::James,
+			TEXT("heroes: names parse, Tsuki has two lives, Kaede runs slower"));
+		Check(ADodgeCharacter::RunHeroSelfTest(), TEXT("heroes: iaido arc and rewind rules"));
+		SetLastHero(static_cast<int32>(EDodgeHero::Kaede)); // Saves (main and backup) for the tests below.
+		FlushPendingSaves();
+	}
+
 	// 5. A broken main file: the backup is used.
+	const int64 XPNow = GetActiveProfile().TotalXP; // The heroes round above added some.
 	const FString MainPath = SlotPath(SlotName);
 	const bool bFileWhereExpected = IFileManager::Get().FileExists(*MainPath);
 	Check(bFileWhereExpected, *FString::Printf(TEXT("save file at %s"), *MainPath));
@@ -1189,7 +1267,7 @@ bool UDodgeProfileSubsystem::RunSelfTest()
 		FFileHelper::SaveStringToFile(TEXT("this is not a save game"), *MainPath);
 		Data = nullptr;
 		Load();
-		Check(GetActiveProfile().TotalXP == Before.TotalXP && GetProfiles().Num() == CountBefore, TEXT("corrupt main file: loaded from the backup"));
+		Check(GetActiveProfile().TotalXP == XPNow && GetProfiles().Num() == CountBefore, TEXT("corrupt main file: loaded from the backup"));
 		Check(IFileManager::Get().FileExists(*SlotPath(SlotName + TEXT(".corrupt"))), TEXT("corrupt file kept as .corrupt"));
 
 		// A file cut short (a crash mid-write) is caught too.
@@ -1199,7 +1277,7 @@ bool UDodgeProfileSubsystem::RunSelfTest()
 		FFileHelper::SaveArrayToFile(Whole, *MainPath);
 		Data = nullptr;
 		Load();
-		Check(GetActiveProfile().TotalXP == Before.TotalXP, TEXT("truncated main file: loaded from the backup"));
+		Check(GetActiveProfile().TotalXP == XPNow, TEXT("truncated main file: loaded from the backup"));
 
 		// 6. Both broken: a fresh profile, no crash.
 		FFileHelper::SaveStringToFile(TEXT("garbage"), *MainPath);

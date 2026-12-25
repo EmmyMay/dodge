@@ -6,13 +6,6 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
-namespace
-{
-	const FLinearColor CloneInk(0.018f, 0.012f, 0.04f);
-	const FLinearColor CloneRim(0.6f, 0.55f, 1.f);
-	const FLinearColor CloneSmoke(0.07f, 0.06f, 0.11f);
-}
-
 ADodgeShadowClone::ADodgeShadowClone()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -41,7 +34,7 @@ void ADodgeShadowClone::Setup(USkeletalMeshComponent* Source, const FVector& InA
 	if (UMaterialInterface* Smoke = DodgeFX::CloneMaterial())
 	{
 		BodyMaterial = UMaterialInstanceDynamic::Create(Smoke, this);
-		BodyMaterial->SetVectorParameterValue(TEXT("Color"), CloneInk);
+		BodyMaterial->SetVectorParameterValue(TEXT("Color"), InkColor);
 		BodyMaterial->SetScalarParameterValue(TEXT("Opacity"), 0.f);
 		BodyMaterial->SetScalarParameterValue(TEXT("Softness"), 0.7f);
 		BodyMaterial->SetScalarParameterValue(TEXT("Edge"), 0.12f);
@@ -54,7 +47,7 @@ void ADodgeShadowClone::Setup(USkeletalMeshComponent* Source, const FVector& InA
 	if (UMaterialInterface* Aura = DodgeFX::AuraMaterial())
 	{
 		RimMaterial = UMaterialInstanceDynamic::Create(Aura, this);
-		RimMaterial->SetVectorParameterValue(TEXT("Color"), CloneRim);
+		RimMaterial->SetVectorParameterValue(TEXT("Color"), RimColor);
 		RimMaterial->SetScalarParameterValue(TEXT("Glow"), 0.45f);
 		RimMaterial->SetScalarParameterValue(TEXT("RimPower"), 3.6f);
 		RimMaterial->SetScalarParameterValue(TEXT("Core"), 0.02f);
@@ -66,8 +59,8 @@ void ADodgeShadowClone::Setup(USkeletalMeshComponent* Source, const FVector& InA
 		Body->SetOverlayMaterial(RimMaterial);
 	}
 	// It peels off him in a puff.
-	DodgeFX::Smoke(this, AimPoint, 5, 50.f, 0.7f, 0.7f, CloneSmoke, 0.45f);
-	DodgeFX::Motes(this, AimPoint, CloneRim, 6, 50.f, 60.f, 0.8f, 0.6f);
+	DodgeFX::Smoke(this, AimPoint, 5, 50.f, 0.7f, 0.7f, SmokeColor, 0.45f);
+	DodgeFX::Motes(this, AimPoint, RimColor, 6, 50.f, 60.f, 0.8f, 0.6f);
 }
 
 void ADodgeShadowClone::GetBodyLine(FVector& OutBottom, FVector& OutTop) const
@@ -109,7 +102,7 @@ void ADodgeShadowClone::Tick(float DeltaSeconds)
 	{
 		WispCountdown = FMath::FRandRange(0.18f, 0.3f);
 		const FVector At = Feet + FVector(FMath::FRandRange(-25.f, 25.f), FMath::FRandRange(-25.f, 25.f), FMath::FRandRange(30.f, 160.f));
-		DodgeFX::Smoke(this, At, 1, 22.f, 0.45f, 0.9f, CloneSmoke, 0.3f * Out);
+		DodgeFX::Smoke(this, At, 1, 22.f, 0.45f, 0.9f, SmokeColor, 0.3f * Out);
 	}
 }
 
@@ -121,14 +114,29 @@ void ADodgeShadowClone::Pop(bool bStruck)
 	}
 	bPopped = true;
 	// It comes apart into dark smoke, a breath of violet light, and is gone.
-	DodgeFX::Smoke(this, AimPoint, bStruck ? 12 : 8, bStruck ? 110.f : 70.f, bStruck ? 1.1f : 0.85f, bStruck ? 1.3f : 1.f, CloneSmoke,
+	DodgeFX::Smoke(this, AimPoint, bStruck ? 12 : 8, bStruck ? 110.f : 70.f, bStruck ? 1.1f : 0.85f, bStruck ? 1.3f : 1.f, SmokeColor,
 		bStruck ? 0.6f : 0.45f);
-	DodgeFX::Motes(this, AimPoint, CloneRim, bStruck ? 14 : 8, 70.f, 120.f, 1.f, 0.8f);
+	DodgeFX::Motes(this, AimPoint, RimColor, bStruck ? 14 : 8, 70.f, 120.f, 1.f, 0.8f);
 	if (bStruck)
 	{
-		DodgeFX::Flash(this, AimPoint, CloneRim, 70.f, 0.2f);
-		DodgeFX::Shockwave(this, Feet + FVector(0.f, 0.f, 3.f), FVector::UpVector, CloneRim, 160.f, 0.4f, 3.f, 0.6f);
+		DodgeFX::Flash(this, AimPoint, RimColor, 70.f, 0.2f);
+		DodgeFX::Shockwave(this, Feet + FVector(0.f, 0.f, 3.f), FVector::UpVector, RimColor, 160.f, 0.4f, 3.f, 0.6f);
 	}
 	ADodgeGameMode::PlayDodgeSoundAt(this, EDodgeSound::Whoosh, AimPoint, bStruck ? 0.7f : 0.4f, bStruck ? 0.62f : 0.75f);
 	Destroy();
+}
+
+void ADodgeShadowClone::SetColors(const FLinearColor& Ink, const FLinearColor& Rim, const FLinearColor& SmokeTint)
+{
+	InkColor = Ink;
+	RimColor = Rim;
+	SmokeColor = SmokeTint;
+	if (BodyMaterial)
+	{
+		BodyMaterial->SetVectorParameterValue(TEXT("Color"), InkColor);
+	}
+	if (RimMaterial)
+	{
+		RimMaterial->SetVectorParameterValue(TEXT("Color"), RimColor);
+	}
 }

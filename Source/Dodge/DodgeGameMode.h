@@ -218,8 +218,15 @@ public:
 	void ShowcaseClearLevel() { ClearLevel(); }
 	/** Kick-back: how long a ninja struck by its own weapon stays stunned. */
 	float GetKickBackStunSeconds() const { return KickBackStunSeconds; }
-	/** A kicked-back weapon struck its thrower at At: style points and a callout. */
-	void RegisterReturnToSender(const FVector& At);
+	/**
+	 * A kicked-back weapon struck its thrower at At: style points and a callout, the hero's own (Style: EDodgeHero who
+	 * sent it; -1 the hero being played).
+	 */
+	void RegisterReturnToSender(const FVector& At, int32 Style = -1);
+	/** Kaede's iaido cut Blades weapons at At (STEEL CUT, or PERFECT DRAW): see UDodgeScoreKeeper::RegisterSteelCut. */
+	void RegisterSteelCut(const FVector& At, int32 Blades, bool bPerfect);
+	/** Tsuki took a rewind step (the round's stats). */
+	void NoteRewind() { if (ScoreKeeper) { ScoreKeeper->NoteRewind(); } }
 	/**
 	 * For the showcase recording: gives the player kick-back, then has the ninja the camera looks at most squarely
 	 * throw a shuriken at them (it is kicked back about 1.2 s later and lands about 0.5 s after that).

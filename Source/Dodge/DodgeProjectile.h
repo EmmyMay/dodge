@@ -60,8 +60,13 @@ public:
 	/** Kicked back by the player: on its way home, harmless to the player. */
 	bool IsReturned() const { return bReturned; }
 
-	/** Kick-back: turns the weapon round, faster, at the ninja who threw it. */
-	void KickBack();
+	/**
+	 * Kick-back: turns the weapon round, faster, at the ninja who threw it. Style: the hero who sent it (EDodgeHero, its
+	 * look: James's ember, Kaede's cold steel, Tsuki's foxfire); -1 is the hero being played.
+	 */
+	void KickBack(int32 Style = -1);
+	/** The colours of a weapon sent home by this hero (EDodgeHero): the glow, and the brighter thread through it. */
+	static void GetReturnColors(int32 Style, FLinearColor& OutMain, FLinearColor& OutBright);
 
 	/**
 	 * Still Water: the weapon stops dead in the air (its flight, spin and streak held, its lifespan paused), its edge
@@ -186,6 +191,8 @@ private:
 
 	TWeakObjectPtr<ADodgeLauncher> Thrower;
 	bool bReturned = false;
+	/** Who sent it home (EDodgeHero), for its colours. */
+	int32 ReturnStyle = 0;
 	float ReturnSpeed = 0.f;
 	float EmberCountdown = 0.f;
 };

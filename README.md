@@ -46,11 +46,12 @@ with the scripts in `Tools/`:
 |---|---|---|
 | `Content/Dodge/Fab/` | Temple, torii, lanterns, stone, roofs, boulders, snow props | [Fab](https://www.fab.com) (incl. Quixel Megascans) |
 | `Content/Dodge/Mixamo/`, `Player/`, `Ninja/` | The player character, the ninja and their animations | [Adobe Mixamo](https://www.mixamo.com) |
+| `Content/Dodge/Heroes/` | The selectable heroes Kaede (Mixamo "Kachujin G Rosales") and Tsuki (Mixamo "Akai E Espiritu", recoloured with a fox mask and tail by `Tools/make_tsuki_outfit.py`); import with `Tools/import_hero.py` | [Adobe Mixamo](https://www.mixamo.com) |
 | `Content/Characters/`, `Content/Dodge/Animations/` | Unreal mannequin and retarget animations | Epic Games sample content |
 | `Content/Dodge/Sounds/`, `Music/`, `Level2/Sounds/`, `SoundSource/` | Sound effects and music stems built from sample libraries | Sonniss GDC 2026 bundle, Kenney (CC0) |
 
 Everything else (code, tools, materials, generated meshes such as the
-courtyard, pedestals, weapons and the snow level) is original to this project.
+courtyard, pedestals, weapons, Kaede's katana and saya in `Content/Dodge/HeroProps/`, and the snow level) is original to this project.
 
 ## Credits
 

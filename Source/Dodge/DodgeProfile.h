@@ -156,6 +156,11 @@ struct FDodgePlayerProfile
 	 * a version 1 save loads with none done. The only thing practice ever changes in a profile.
 	 */
 	UPROPERTY(SaveGame) int64 PracticeDrillsMask = 0;
+	/**
+	 * The hero last confirmed on the select screen (EDodgeHero: 0 James, 1 Kaede, 2 Tsuki). Save version 3 (25 Dec 2026);
+	 * an older save loads with James.
+	 */
+	UPROPERTY(SaveGame) uint8 LastHero = 0;
 	UPROPERTY(SaveGame) FDateTime Created;
 	UPROPERTY(SaveGame) FDateTime LastPlayed;
 
@@ -184,6 +189,8 @@ struct FDodgeLeaderboardEntry
 	UPROPERTY(SaveGame) bool bCleared = false;
 	UPROPERTY(SaveGame) int32 Stars = 0;
 	UPROPERTY(SaveGame) int32 BestChain = 0;
+	/** Who played it (EDodgeHero). Version 3 (25 Dec 2026); older entries load as James, who was the only one. */
+	UPROPERTY(SaveGame) uint8 Hero = 0;
 };
 
 /** One line of the XP breakdown on the end screen, for example "Dodges   +120". */
@@ -236,7 +243,9 @@ class DODGE_API UDodgeSaveGame : public USaveGame
 
 public:
 	/** Bumped when the layout changes; older saves are upgraded on load, newer ones are read as far as possible. */
-	static constexpr int32 CurrentVersion = 2; // 2 (24 Dec 2026): FDodgePlayerProfile::PracticeDrillsMask.
+	// 2 (24 Dec 2026): FDodgePlayerProfile::PracticeDrillsMask. 3 (25 Dec 2026): FDodgePlayerProfile::LastHero and
+	// FDodgeLeaderboardEntry::Hero (character select).
+	static constexpr int32 CurrentVersion = 3;
 
 	UPROPERTY(SaveGame) int32 Version = CurrentVersion;
 	UPROPERTY(SaveGame) int32 ActiveProfile = 0;
@@ -298,6 +307,10 @@ public:
 	bool IsPracticeActive() const { return bPracticeActive; }
 	/** Ticks off practice drills (bits of DodgePractice::EDrill) for the active profile and saves. True if any was new. */
 	bool MarkPracticeDrills(int64 Bits);
+
+	// ---- Heroes (25 Dec 2026, DodgeHero.h) ----
+	/** The active profile's last confirmed hero (EDodgeHero) changes, and is saved. */
+	void SetLastHero(int32 Hero);
 
 	// ---- Ladders ----
 	/** Total XP needed to go from Level to Level + 1. */

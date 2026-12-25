@@ -33,6 +33,22 @@ FINAL_PATH = "/Game/Dodge/Animations"
 MANNY_MESH = "/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple"
 # A file is used for the first move whose word is in its name, so "backflip" must come before "flip".
 MOVES = [
+    # Character select (25 Dec 2026, MixamoDownloads/moves_2026_12_25 and kaede_sword, copied up). Exact names, first:
+    # "Corkscrew Evade" also contains "corkscrew" (that key is the Butterfly Twirl), "Standing Backflip" contains
+    # "backflip" ("Backflip.fbx" there was renamed on copying up), "Running Forward Flip" contains "flip" and
+    # "Sprint To Backslide" contains "slide". "flip kick" comes after "flip kick back" and "spin flip kick" below.
+    ("corkscrew evade", "A_Dodge_CorkscrewEvade"),
+    ("running forward flip", "A_Dodge_RunFlip"),
+    ("standing backflip", "A_Dodge_StandBackflip"),
+    ("sprint to backslide", "A_Dodge_Backslide"),
+    ("martelo", "A_Dodge_Martelo"),
+    ("chapa giratoria", "A_Dodge_Chapa"),
+    ("queshada", "A_Dodge_Queshada"),
+    # Kaede's sword (she draws, cuts steel and sheathes; the game adds the katana and saya props).
+    ("withdrawing sword", "A_Kaede_Draw"),
+    ("sheathing sword", "A_Kaede_Sheathe"),
+    ("stable sword outward slash", "A_Kaede_CutOut"),
+    ("stable sword inward slash", "A_Kaede_CutIn"),
     # Standing dodges (23 Dec 2026, MixamoDownloads/stand_2026_12_23, copied up). First of all: "slide hip hop walk"
     # also contains "slide", and "esquiva 2/3/4" contain "esquiva" (the L1 escape is "Esquiva 5").
     ("hip hop moonwalk", "A_Dodge_Moonwalk"),
@@ -67,6 +83,7 @@ MOVES = [
     # Button-combo moves (22 Dec 2026). First: "flip kick back" and "spin flip kick" also contain "flip".
     ("flip kick back", "A_Dodge_FlipKick"),
     ("spin flip kick", "A_Dodge_SpinFlipKick"),
+    ("flip kick", "A_Dodge_FrontFlipKick"),  # "Flip Kick" (Front Flip To Kick), 25 Dec 2026
     ("hurricane kick", "A_Dodge_Hurricane"),
     ("inside crescent kick", "A_Dodge_Crescent"),
     ("butterfly kick", "A_Dodge_ButterflyKick"),
@@ -168,6 +185,39 @@ WINDOWS = {
     "jumping in place": (0.45, 1.45, 100.0),
     # "Esquiva 3": the low capoeira escape to the right, from the step out to back up.
     "esquiva 3": (0.4, 1.65, None),
+    # Character select (25 Dec 2026), windows from the hips, feet and right hand (scratch probe every 1/15 s).
+    # "Corkscrew Evade" lands on its back (the hips are on the floor by 1.33 s) and has no clean landing on the feet:
+    # from the end of the crouch (0.53 s) through the twist to the last frame before the hips drop below 60% of
+    # standing height (1.2 s, the right foot just down); the game lands it.
+    "corkscrew evade": (0.53, 1.2, 110.0),
+    # "Running Forward Flip": from the last stride (0.27 s) through take-off (0.33) to both feet down (0.97).
+    "running forward flip": (0.27, 0.97, 110.0),
+    # "Flip Kick" (front flip into a kick): the crouch (0.45 s), take-off (0.53), the flip and the kick at its top
+    # (0.8-1.3), the landing (left foot 1.53, right 1.67), cut before it sinks into the deep crouch.
+    "flip kick": (0.45, 1.75, 110.0),
+    # "Standing Backflip" is the same clip as "Backflip" (A_Dodge_BackFlip is its 0.60-1.45 s); this keeps the whole
+    # standing version: the crouch and arm swing, take-off (0.67), landing (1.33) and standing tall again (2.0).
+    "standing backflip": (0.1, 2.0, 110.0),
+    # "Sprint To Backslide": the drop onto the back (0.0-0.4 s), the slide on the back (hips 13 cm up, to 1.0), a
+    # backward roll over the shoulders (the hands touch the floor about 1.3-1.55 s) and up on the feet (1.67-1.85).
+    "sprint to backslide": (0.0, 1.85, None),
+    # The capoeira kicks, from the stance to the stance: "Martelo 2" (the kick at its top 0.47-0.6 s),
+    # "Chapa Giratoria 2" (a spinning back kick, its top at 1.87 s), "Queshada 1" (a step and a crescent kick,
+    # its top at 2.07 s; the clip ends in the pose it starts in).
+    "martelo": (0.0, 1.27, None),
+    "chapa giratoria": (0.0, 2.33, None),
+    "queshada": (0.0, 2.6, None),
+    # Kaede's sword moves keep their whole clips (the right hand's path: mesh X is the body's left, Y forward):
+    #   "Withdrawing Sword": reaches across to the left hip (0.27-0.73 s), draws in a rising arc out to the right
+    #     (in front of the body at 0.81 s), then holds the blade low behind on the right (1.2 s to the end).
+    #   "Sheathing Sword": lifts the blade across (0.3-0.7 s) and brings the hand to the left hip (1.13-1.27 s:
+    #     the blade goes in), then back to the side.
+    #   "Stable Sword Outward Slash": one cut from the right across the front to the left, in front at 0.87 s.
+    #   "Stable Sword Inward Slash": two cuts, right to left (in front at 0.51 s) and back left to right (1.15 s).
+    "withdrawing sword": (0.0, 1.5, None),
+    "sheathing sword": (0.0, 1.67, None),
+    "stable sword outward slash": (0.0, 2.03, None),
+    "stable sword inward slash": (0.0, 2.2, None),
 }
 # A procedural bend added on top of a clip (23 Dec 2026): (bone, degrees) about the body's left-right axis, positive
 # bending the top of the body BACK; it eases in over the first third of the window, holds, and eases out over the last.
@@ -196,7 +246,10 @@ KEEP_HIP_PATH = {"esquiva", "esquiva mirrored", "standing react large from front
                  "hip hop moonwalk", "moonwalk walk", "slide hip hop walk", "hip hop shimmy", "ducking", "esquiva 2",
                  "esquiva 3", "esquiva 4", "cocky lean back", "high left boxing pivot", "high right boxing pivot",
                  "short left boxing side step", "short right boxing side step", "jumping in place",
-                 "boxing dodge advance"}
+                 "boxing dodge advance",
+                 # 25 Dec 2026: the standing kicks and Kaede's sword moves (planted feet).
+                 "martelo", "chapa giratoria", "queshada", "withdrawing sword", "sheathing sword",
+                 "stable sword outward slash", "stable sword inward slash"}
 # Deaths keep the hips' whole path, drift included: the body falls away from where it stood and stays there.
 KEEP_FULL_HIP_PATH = {"standing react death backward", "standing react death forward", "standing react death left",
                       "standing react death right"}

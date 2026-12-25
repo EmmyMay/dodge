@@ -4,6 +4,9 @@
 #include "DodgeCharacter.h"
 #include "DodgeGameMode.h"
 #include "DodgeHUD.h"
+#include "DodgeHero.h"
+#include "DodgeProjectile.h"
+#include "EngineUtils.h"
 #include "DodgeSettings.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -807,7 +810,28 @@ void ADodgePlayerController::HandleMoves(ADodgeCharacter* Dodger)
 	{
 		Dodger->TrySlip(InputDirection);
 	}
-	if (WasPressed(EKeys::Gamepad_RightThumbstick) || WasPressed(EKeys::T))
+	// Character select (25 Dec 2026): Kaede's and Tsuki's art is on R3 (R on the keyboard): held for Kaede's stance,
+	// pressed for Tsuki's rewind step. T is the taunt for every hero; R3 is James's taunt, as it always was.
+	if (Dodger->HasHeroArt())
+	{
+		if (WasPressed(EKeys::Gamepad_RightThumbstick) || WasPressed(EKeys::R))
+		{
+			Dodger->PressHeroArt();
+		}
+		if (IsDown(EKeys::Gamepad_RightThumbstick) || IsDown(EKeys::R))
+		{
+			Dodger->HoldHeroArt();
+		}
+		else if (Dodger->IsIaidoReady())
+		{
+			Dodger->ReleaseIaido(); // Let go: the draw this frame, not when the hold lapses a frame later.
+		}
+		if (WasPressed(EKeys::T))
+		{
+			Dodger->TryTaunt();
+		}
+	}
+	else if (WasPressed(EKeys::Gamepad_RightThumbstick) || WasPressed(EKeys::T))
 	{
 		Dodger->TryTaunt();
 	}
@@ -1213,6 +1237,7 @@ void ADodgePlayerController::RunShowcase(ADodgeCharacter* Dodger, float RealDelt
 	static const FStep PracticeSteps[] = {
 		{ 0.3f, 50 }, { 0.5f, 51 }, { 1.1f, 2 },                                  // The title, PRACTICE focused
 		{ 1.2f, 90 }, { 2.0f, 2 },                                                // The setup page: the defaults
+		{ 2.05f, 87 },                                                            // Past PLAY AS (25 Dec 2026)
 		{ 2.1f, 87 }, { 2.2f, 87 }, { 2.3f, 90 }, { 2.4f, 87 }, { 2.5f, 90 }, { 2.6f, 87 }, { 2.7f, 90 }, // Shuriken, kunai, skimmer off
 		{ 2.8f, 87 }, { 2.9f, 90 }, { 3.1f, 2 },                                  // Fuma off: refused, the last weapon
 		{ 3.3f, 87 }, { 3.4f, 88 }, { 3.5f, 87 }, { 3.6f, 87 },                   // Rate FAST; ninjas; icicles (on)
@@ -1235,18 +1260,91 @@ void ADodgePlayerController::RunShowcase(ADodgeCharacter* Dodger, float RealDelt
 		{ 33.0f, 104 }, { 34.2f, 2 },                                             // Throwing back on (the B key's toggle)
 		{ 34.6f, 7 },
 	};
+	// -DodgeHeroes (25 Dec 2026): the hero select page from PLAY, the mouse over a tab then the pad, then Kaede's draw on a
+	// volley and Tsuki's rewind step, with screenshots.
+	static const FStep HeroSteps[] = {
+		{ 0.3f, 0 }, { 0.4f, 50 }, { 0.6f, 112 }, { 1.4f, 90 },                  // The title; PLAY opens the hero page
+		{ 2.4f, 111 }, { 3.4f, 2 },                                               // The mouse over Tsuki, then Kaede
+		{ 5.0f, 113 }, { 5.1f, 88 }, { 6.4f, 2 },                                 // Pad prompts; right: Tsuki
+		{ 8.0f, 114 }, { 8.05f, 38 },                                             // Kaede, close; the level starts
+		{ 15.0f, 115 }, { 15.05f, 1 },                                            // Her stance, a volley (the draw's shots follow it)
+		{ 15.6f, 2 },                                                             // Ready, the blades coming
+		{ 19.0f, 116 }, { 19.3f, 25 }, { 20.6f, 117 },                            // Tsuki runs in, then steps back
+		{ 20.63f, 2 }, { 20.75f, 2 }, { 20.95f, 2 },
+		{ 22.0f, 7 },
+	};
+	static const bool bHeroShow = FParse::Param(FCommandLine::Get(), TEXT("DodgeHeroes"));
 	static const bool bPracticeShow = FParse::Param(FCommandLine::Get(), TEXT("DodgePracticeShowcase"));
 	static const bool bSettingsShow = FParse::Param(FCommandLine::Get(), TEXT("DodgeSettingsShowcase"));
 	static const bool bVictory = FParse::Param(FCommandLine::Get(), TEXT("DodgeVictory"));
 	static const bool bCombos = FParse::Param(FCommandLine::Get(), TEXT("DodgeCombos"));
 	static const bool bUI = FParse::Param(FCommandLine::Get(), TEXT("DodgeUI"));
-	const FStep* const Script = bPracticeShow ? PracticeSteps : bSettingsShow ? SettingsSteps : bVictory ? VictorySteps : bUI ? UISteps : bCombos ? ComboSteps : Steps;
-	const int32 ScriptLength = bPracticeShow ? static_cast<int32>(UE_ARRAY_COUNT(PracticeSteps)) : bSettingsShow ? static_cast<int32>(UE_ARRAY_COUNT(SettingsSteps)) : bVictory ? static_cast<int32>(UE_ARRAY_COUNT(VictorySteps))
+	const FStep* const Script = bHeroShow ? HeroSteps : bPracticeShow ? PracticeSteps : bSettingsShow ? SettingsSteps : bVictory ? VictorySteps : bUI ? UISteps : bCombos ? ComboSteps : Steps;
+	const int32 ScriptLength = bHeroShow ? static_cast<int32>(UE_ARRAY_COUNT(HeroSteps)) : bPracticeShow ? static_cast<int32>(UE_ARRAY_COUNT(PracticeSteps)) : bSettingsShow ? static_cast<int32>(UE_ARRAY_COUNT(SettingsSteps)) : bVictory ? static_cast<int32>(UE_ARRAY_COUNT(VictorySteps))
 		: bUI ? static_cast<int32>(UE_ARRAY_COUNT(UISteps)) : bCombos ? static_cast<int32>(UE_ARRAY_COUNT(ComboSteps)) : static_cast<int32>(UE_ARRAY_COUNT(Steps));
 
 	if (ShowcaseClock < ShowcaseRunUntil)
 	{
 		Dodger->AddMovementInput((-Dodger->GetActorLocation()).GetSafeNormal2D(), 1.f);
+	}
+	// The draw's screenshots, timed from the release (the other shots' hitches make fixed times drift).
+	if (ShowcaseCutAt >= 0.f)
+	{
+		static const float ShotDelays[] = { 0.03f, 0.1f, 0.2f, 0.4f };
+		if (ShowcaseCutShots < static_cast<int32>(UE_ARRAY_COUNT(ShotDelays)) && ShowcaseClock >= ShowcaseCutAt + ShotDelays[ShowcaseCutShots])
+		{
+			ConsoleCommand(TEXT("HighResShot 1"));
+			UE_LOG(LogTemp, Display, TEXT("DodgeShowcase: draw screenshot %d at %.2fs"), ShowcaseCutShots, ShowcaseClock - ShowcaseCutAt);
+			++ShowcaseCutShots;
+		}
+	}
+	// Kaede's draw for the hero showcase: into the stance, face the nearest blade she could cut, let go as it arrives.
+	if (ShowcaseClock < ShowcaseIaidoUntil && Dodger->GetHero() == EDodgeHero::Kaede)
+	{
+		const FVector Body = Dodger->GetActorLocation();
+		const ADodgeProjectile* Nearest = nullptr;
+		float NearestSeconds = 1.e6f;
+		for (TActorIterator<ADodgeProjectile> It(GetWorld()); It; ++It)
+		{
+			if (It->GetType() == EDodgeProjectileType::Fuma)
+			{
+				continue;
+			}
+			const float Seconds = ADodgeCharacter::SecondsToBody(Body, It->GetActorLocation(), It->GetVelocity(), ADodgeProjectile::GetRadius(It->GetType()));
+			if (Seconds < NearestSeconds)
+			{
+				NearestSeconds = Seconds;
+				Nearest = *It;
+			}
+		}
+		if (Dodger->IsIaidoReady())
+		{
+			bool bRelease = false;
+			if (Nearest && NearestSeconds < 5.f)
+			{
+				Dodger->SteerHeroArt((Nearest->GetActorLocation() - Body).GetSafeNormal2D());
+				// The camera in front of her, a little to one side, so the draw is seen face on.
+				Dodger->SetCameraAngle(-12.f, Dodger->GetActorRotation().Yaw + 150.f);
+				bRelease = NearestSeconds <= 0.12f && ADodgeCharacter::IaidoCanCut(Body, Dodger->GetActorForwardVector(), Nearest->GetActorLocation(),
+					ADodgeProjectile::GetRadius(Nearest->GetType()), Nearest->GetType());
+			}
+			if (bRelease)
+			{
+				UE_LOG(LogTemp, Display, TEXT("DodgeShowcase: iaido release at %.2fs, blade %.2fs out"), ShowcaseClock, NearestSeconds);
+				ShowcaseIaidoUntil = -1.f;
+				Dodger->ReleaseIaido();
+				ShowcaseCutAt = ShowcaseClock;
+				ShowcaseCutShots = 0;
+			}
+			else
+			{
+				Dodger->HoldHeroArt();
+			}
+		}
+		else if (Dodger->GetCurrentMove() != EDodgeMove::Iaido)
+		{
+			Dodger->HoldHeroArt();
+		}
 	}
 
 	while (ShowcaseStep < ScriptLength && ShowcaseClock >= Script[ShowcaseStep].Time)
@@ -1356,6 +1454,39 @@ bool ADodgePlayerController::RunShowcaseUIAction(int32 Action, ADodgeCharacter* 
 	case 101: Press([](FDodgeMenuInput& Input) { Input.bStart = true; }); return true;
 	case 102: Press([](FDodgeMenuInput& Input) { Input.bUp = true; }); return true;
 	case 104: GameMode->TogglePracticeThrowing(); return true;
+	// Hero showcase (110 and up).
+	case 111: UE_LOG(LogTemp, Display, TEXT("Dodge hero mouse test: %s"), *Menus->ShowcaseHeroMouseTest()); return true;
+	case 112: case 113:
+		if (UDodgeSettingsSubsystem* Settings = UDodgeSettingsSubsystem::Find(this))
+		{
+			FDodgeSettingsData Data = Settings->GetData();
+			Data.ButtonPrompts = static_cast<uint8>(Action == 112 ? EDodgeButtonPrompts::Keyboard : EDodgeButtonPrompts::PlayStation);
+			Settings->SetData(Data); // A showcase run: applied, never saved.
+		}
+		return true;
+	case 114: case 116:
+	{
+		const EDodgeHero Hero = Action == 114 ? EDodgeHero::Kaede : EDodgeHero::Tsuki;
+		DodgeHero::SetSession(this, Hero, false);
+		Dodger->ApplyHero(Hero);
+		if (Action == 114)
+		{
+			// In front of her, a little to one side: the blades come past the camera into her draw.
+			Dodger->SetCameraAngle(-14.f, 150.f);
+			Dodger->SetCameraDistance(720.f, false);
+		}
+		else
+		{
+			// Tsuki: seven metres out, to run back in; the rewind then has a long way to go.
+			Dodger->SetCameraAngle(-24.f, 0.f);
+			Dodger->SetCameraDistance(1050.f, false);
+			const FVector At = Dodger->GetActorLocation();
+			Dodger->TeleportTo(FVector(At.X, At.Y + 700.f, At.Z), Dodger->GetActorRotation());
+		}
+		return true;
+	}
+	case 115: ShowcaseIaidoUntil = ShowcaseClock + 2.5f; return true;
+	case 117: UE_LOG(LogTemp, Display, TEXT("DodgeShowcase: rewind %s"), Dodger->TryRewind() ? TEXT("done") : TEXT("refused")); return true;
 	case 83: case 84: case 85: case 86:
 		if (UDodgeSettingsSubsystem* Settings = UDodgeSettingsSubsystem::Find(this))
 		{

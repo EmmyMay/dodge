@@ -272,5 +272,10 @@ private:
 	float ShowcaseClock = 0.f;
 	/** Showcase: run toward the middle of the arena until this time (for footsteps). */
 	float ShowcaseRunUntil = -1.f;
+	/** Showcase (-DodgeHeroes): Kaede holds her stance and draws on the nearest blade until this time. */
+	float ShowcaseIaidoUntil = -1.f;
+	/** When the showcase's draw was let go (screenshots follow it), and how many have been taken. */
+	float ShowcaseCutAt = -1.f;
+	int32 ShowcaseCutShots = 0;
 	int32 ShowcaseStep = 0;
 };

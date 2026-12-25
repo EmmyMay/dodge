@@ -6,6 +6,7 @@
 
 #include "DodgeCharacter.h"
 #include "DodgeGameMode.h"
+#include "DodgeHero.h"
 #include "DodgePickup.h"
 #include "DodgePlayerController.h"
 #include "DodgeProfile.h"
@@ -296,6 +297,13 @@ void ADodgeHUD::OpenScreen(EDodgeScreen Screen)
 			const ADodgeGameMode* GameMode = GetDodgeGameMode();
 			DodgePractice::Options().Level = GameMode ? GameMode->GetLevelNumber() : 1;
 		}
+		// The hero: the session's (the select page's, the profile's last pick, or -DodgeHero).
+		DodgePractice::Options().Hero = static_cast<int32>(DodgeHero::GetSession(this));
+		break;
+	case EDodgeScreen::HeroSelect:
+		HeroSelectOpenHero = static_cast<int32>(DodgeHero::GetSession(this));
+		HeroSelectIndex = HeroSelectOpenHero;
+		HeroChangeTime = UINow();
 		break;
 	case EDodgeScreen::PracticePause: PracticePauseIndex = 0; break;
 	case EDodgeScreen::PracticePowers: PracticePowerIndex = FMath::Clamp(PracticePowerIndex, 0, static_cast<int32>(EDodgePower::Count) - 1); PracticeRefuseTime = -100.0; break;
@@ -425,6 +433,7 @@ void ADodgeHUD::HandleMenuInput(const FDodgeMenuInput& Input)
 		else if (Input.bConfirm) { ActivateTitleItem(TitleIndex); }
 		break;
 	}
+	case EDodgeScreen::HeroSelect: HandleHeroSelectInput(Input); break;
 	case EDodgeScreen::Pause:
 	{
 		const int32 Count = UE_ARRAY_COUNT(PauseItems);
@@ -545,6 +554,26 @@ void ADodgeHUD::HandleMenuInput(const FDodgeMenuInput& Input)
 	}
 }
 
+void ADodgeHUD::StartFromTitle()
+{
+	ADodgeGameMode* GameMode = GetDodgeGameMode();
+	CloseAllScreens();
+	if (GameMode)
+	{
+		// Another level than the one loaded: load it, straight into the round.
+		const int32 Level = TitleLevel > 0 ? FMath::Clamp(TitleLevel, 1, GameMode->GetHighestPlayableLevel()) : GameMode->GetLevelNumber();
+		if (Level != GameMode->GetLevelNumber())
+		{
+			ADodgeGameMode::RequestRoundOnLoad();
+			GameMode->StartLevel(Level);
+		}
+		else
+		{
+			GameMode->BeginRound();
+		}
+	}
+}
+
 void ADodgeHUD::ActivateTitleItem(int32 Index)
 {
 	ADodgeGameMode* GameMode = GetDodgeGameMode();
@@ -552,23 +581,7 @@ void ADodgeHUD::ActivateTitleItem(int32 Index)
 	PlayUISound(true);
 	switch (Index)
 	{
-	case 0:
-		CloseAllScreens();
-		if (GameMode)
-		{
-			// Another level than the one loaded: load it, straight into the round.
-			const int32 Level = TitleLevel > 0 ? FMath::Clamp(TitleLevel, 1, GameMode->GetHighestPlayableLevel()) : GameMode->GetLevelNumber();
-			if (Level != GameMode->GetLevelNumber())
-			{
-				ADodgeGameMode::RequestRoundOnLoad();
-				GameMode->StartLevel(Level);
-			}
-			else
-			{
-				GameMode->BeginRound();
-			}
-		}
-		break;
+	case 0: OpenScreen(EDodgeScreen::HeroSelect); break; // PLAY: pick the hero first (25 Dec 2026), then StartFromTitle.
 	case 1: OpenScreen(EDodgeScreen::PracticeSetup); break; // Practice: pick the level, the threats and the aids first.
 	case 2: OpenScreen(EDodgeScreen::Profile); break;
 	case 3: OpenScreen(EDodgeScreen::Leaderboard); break;
@@ -890,6 +903,7 @@ void ADodgeHUD::DrawMenus(FDodgeCanvas& C, const ADodgeGameMode* GameMode, bool 
 	case EDodgeScreen::PracticePause: DrawPracticePause(C, GameMode, bGamepad); break;
 	case EDodgeScreen::PracticePowers: DrawPracticePowers(C, GameMode, bGamepad); break;
 	case EDodgeScreen::PracticeDrills: DrawPracticeDrills(C, GameMode, DrillsDevice < 0 ? bGamepad : DrillsDevice == 1); break;
+	case EDodgeScreen::HeroSelect: DrawHeroSelect(C, GameMode, bGamepad); break;
 	default: break;
 	}
 }
@@ -1254,7 +1268,7 @@ void ADodgeHUD::DrawControls(FDodgeCanvas& C, bool bGamepad)
 			{ TEXT("{O}+{R1}"), TEXT("{K:Q}+{K:E}"), TEXT("Spinning back kick") } }, 2, 0, 2,
 			TEXT("TIME & STYLE"), {
 			{ TEXT("hold {R2}"), TEXT("hold {K:SHIFT}"), TEXT("Focus: slow the world") },
-			{ TEXT("{R3}"), TEXT("{K:T}"), TEXT("Taunt: SHOWBOAT") },
+			{ TEXT("{R3}"), TEXT("{K:R}  {K:T}"), TEXT("Hero art; T: taunt") },
 			{ TEXT("{PAD}"), TEXT("{K:G}"), TEXT("Thunder Clap (when held)") },
 			{ TEXT("{OPT}"), TEXT("{K:ESC}  {K:P}"), TEXT("Pause") } } },
 		// Hold L2 and the feet stay put: the stick dodges instead of walking (ADodgeCharacter::TryStandDodge).
@@ -1400,11 +1414,20 @@ void ADodgeHUD::DrawLeaderboard(FDodgeCanvas& C, const ADodgeGameMode* GameMode,
 		{
 			C.Text(FString::FromInt(Index + 1), EFont::Display, 26.f * S, ColRank + 18.f * S + Slide, TY, PaperDim, EAlign::Center);
 		}
-		C.Text(Entry.Name, EFont::Heading, 28.f * S, ColName + Slide, TY, Paper, EAlign::Left, 2.f * S);
+		// Who played it: the hero's initial on a diamond of her colour (one board for all three).
+		const FDodgeHeroInfo& EntryHero = DodgeHero::Get(DodgeHero::FromIndex(Entry.Hero));
+		const FVector2D Tag(ColName + 14.f * S + Slide, Y + (RowH - 6.f * S) * 0.5f);
+		C.Diamond(Tag, 14.f * S, 17.f * S, EntryHero.Color);
+		C.Text(FString(EntryHero.Name).Left(1), EFont::Heading, 17.f * S, Tag.X, Tag.Y - 11.f * S, Ink, EAlign::Center);
+		const float NameX = ColName + 40.f * S;
+		C.Text(Entry.Name, EFont::Heading, 28.f * S, NameX + Slide, TY, Paper, EAlign::Left, 2.f * S);
+		const float NameW = C.Measure(Entry.Name, EFont::Heading, 28.f * S, 2.f * S).X;
+		C.Text(EntryHero.Name, EFont::Heading, 13.f * S, NameX + NameW + 14.f * S + Slide, TY + 12.f * S, WithAlpha(EntryHero.Color, 0.9f),
+			EAlign::Left, 3.f * S);
 		if (bMine)
 		{
-			const float NameW = C.Measure(Entry.Name, EFont::Heading, 28.f * S, 2.f * S).X;
-			C.Text(TEXT("NEW"), EFont::Heading, 15.f * S, ColName + NameW + 16.f * S + Slide, TY + 9.f * S, Gold, EAlign::Left, 3.f * S);
+			const float HeroW = C.Measure(EntryHero.Name, EFont::Heading, 13.f * S, 3.f * S).X;
+			C.Text(TEXT("NEW"), EFont::Heading, 15.f * S, NameX + NameW + HeroW + 30.f * S + Slide, TY + 9.f * S, Gold, EAlign::Left, 3.f * S);
 		}
 		C.Text(Entry.Grade.IsEmpty() ? FString(TEXT("-")) : Entry.Grade, EFont::DisplayItalic, 30.f * S, ColGrade + 20.f * S + Slide, TY - 2.f * S,
 			GradeColor(Entry.Grade), EAlign::Center);
@@ -2296,6 +2319,13 @@ bool ADodgeHUD::SetMouseIndex(int32 Index)
 	case EDodgeScreen::PracticeSetup: return Index != DrillsCardHit && Set(PracticeIndex, Index);
 	case EDodgeScreen::PracticePause: return Set(PracticePauseIndex, Index);
 	case EDodgeScreen::PracticePowers: return Set(PracticePowerIndex, Index);
+	case EDodgeScreen::HeroSelect:
+		if (Index >= 0 && Index < DodgeHero::Count && Index != HeroSelectIndex)
+		{
+			PreviewHero(Index);
+			return true;
+		}
+		return false;
 	default: return false;
 	}
 }
